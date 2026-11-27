@@ -1,0 +1,13 @@
+# Render Blueprint — one-click deploy of KDP Studio Web on the free plan.
+# In Render: New → Blueprint → connect the GitHub repo containing this file.
+# Free-plan notes: the service sleeps after 15 min idle (first request is
+# slow, ~50 s), and very large bleed fixes can hit the proxy timeout —
+# keep uploads modest at first.
+services:
+  - type: web
+    name: kdp-studio
+    env: python
+    plan: free
+    buildCommand: pip install -r requirements.txt
+    startCommand: gunicorn app:app --bind 0.0.0.0:$PORT --timeout 300 --workers 2
+    healthCheckPath: /
