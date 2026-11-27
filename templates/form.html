@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+{% block title %}{{ title }} — KDP Studio{% endblock %}
+{% block content %}
+<a class="back" href="{{ url_for('index') }}">← All tools</a>
+<h1>{{ title }}</h1>
+{% if error %}<div class="error">{{ error }}</div>{% endif %}
+<form method="post" enctype="multipart/form-data">
+  {% for f in fields %}
+  <div class="field">
+    <label for="{{ f.name }}">{{ f.label }}{% if f.required %} *{% endif %}</label>
+    {% if f.type == "select" %}
+    <select name="{{ f.name }}" id="{{ f.name }}">
+      {% for val, label in f.options %}
+      <option value="{{ val }}" {% if val == f.default %}selected{% endif %}>{{ label }}</option>
+      {% endfor %}
+    </select>
+    {% elif f.type == "textarea" %}
+    <textarea name="{{ f.name }}" id="{{ f.name }}" rows="4">{{ f.default or '' }}</textarea>
+    {% elif f.type == "checkbox" %}
+    <input type="checkbox" name="{{ f.name }}" id="{{ f.name }}" value="1">
+    {% elif f.type == "file" %}
+    <input type="file" name="{{ f.name }}" id="{{ f.name }}" accept=".pdf" {% if f.required %}required{% endif %}>
+    {% else %}
+    <input type="{{ f.type }}" name="{{ f.name }}" id="{{ f.name }}"
+           value="{{ f.default or '' }}" {% if f.required %}required{% endif %}
+           {% if f.step %}step="{{ f.step }}"{% endif %}>
+    {% endif %}
+    {% if f.help %}<small>{{ f.help }}</small>{% endif %}
+  </div>
+  {% endfor %}
+  <button type="submit">Run</button>
+</form>
+{% endblock %}
