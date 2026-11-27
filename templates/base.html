@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{% block title %}KDP Studio{% endblock %} — PLAYFULINK</title>
+<link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+<header>
+  <div class="wrap">
+    <a class="brand" href="{{ url_for('index') }}">🦉 PLAYFULINK <span>KDP Studio</span></a>
+    <p class="tagline">Review, fix and price your KDP book — before Amazon does.</p>
+  </div>
+</header>
+<main class="wrap">
+  {% block content %}{% endblock %}
+</main>
+<footer>
+  <div class="wrap">
+    <p>KDP Studio Web v1.0 — free plan. A PASS means the file matches KDP's written rules.
+    Amazon's own review is always the final word. Your files are deleted after one hour.</p>
+  </div>
+</footer>
+</body>
+</html>
