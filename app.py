@@ -839,9 +839,14 @@ def build_book():
 # The honest 4-check routine (kdp_studio.niche). Amazon blocks our
 # browser, so the author pastes what THEY saw on Amazon and the
 # program computes from it. Nothing here is live Amazon data.
+_SAMPLES_DIR = os.path.join(BASE, "samples")
+# Samples are optional demo files: they are NOT pushed to GitHub
+# (binary), so the folder is absent on a fresh deploy. Never crash
+# the whole app for a missing demo folder.
 SAMPLE_COVERS = sorted(
-    f for f in os.listdir(os.path.join(BASE, "samples"))
-    if f.startswith("sample-book-cover") and f.endswith(".pdf"))
+    f for f in os.listdir(_SAMPLES_DIR)
+    if f.startswith("sample-book-cover") and f.endswith(".pdf")) \
+    if os.path.isdir(_SAMPLES_DIR) else []
 
 
 def _cover_images(path):
