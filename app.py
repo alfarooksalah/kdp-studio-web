@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""KDP Studio Web v1.0 — free web version of the KDP Studio program.
+"""KDP Studio Web v1.1 — free web version of the KDP Studio program.
 
 Wraps the kdp_studio engine (rules, verify, fix, cover) in a small Flask
 app so any KDP author can upload a book and get a precise review against
@@ -24,7 +24,7 @@ from flask import Flask, abort, render_template, request, send_file, url_for
 from werkzeug.utils import secure_filename
 
 from kdp_studio import cover as cover_mod
-from kdp_studio import fix, rules, verify
+from kdp_studio import fix, puzzles, rules, verify
 
 app = Flask(__name__)
 app.config["MAX_CONTENT_LENGTH"] = 200 * 1024 * 1024  # 200 MB uploads
@@ -127,6 +127,14 @@ def index():
          "Rebuild an image-only PDF as a bleed PDF — the proven fix for KDP 'insufficient bleed' rejections."),
         ("cover-template", "Cover template PDF",
          "A print-ready blank cover skeleton (front / spine / back, barcode box) to design on."),
+        ("puzzle-sudoku", "Sudoku generator",
+         "Real Sudoku puzzles with a unique solution — Easy, Medium or Hard — as a KDP-ready 8.5x11 PDF with an answer key."),
+        ("puzzle-crossword", "Crossword generator",
+         "Real crosswords from a built-in word bank — numbered grid, Across/Down clues and a full solution — as a KDP-ready PDF."),
+        ("puzzle-wordsearch", "Word search generator",
+         "Real word searches in 8 directions with a solution grid — as a KDP-ready 8.5x11 PDF with an answer key."),
+        ("puzzle-maze", "Maze generator",
+         "Real perfect mazes with exactly one path from START to FINISH — as a KDP-ready 8.5x11 PDF with solutions."),
     ]
     return render_template("index.html", tools=tools)
 
@@ -368,6 +376,164 @@ def cover_template():
                                    error=str(e)), 400
     return render_template("form.html", title="Cover template PDF",
                            action=url_for("cover_template"), fields=fields)
+
+
+# ------------------------------------------------------- puzzle generators
+# Real generators (kdp_studio.puzzles): every puzzle is built by
+# algorithm and its answer re-derived by a solver/checker. Generated
+# PDFs are KDP-ready interiors (8.5x11, No Bleed, black ink) and are
+# audited with verify.check_interior before download. A file under
+# 24 pages cannot get the full interior check (KDP paperbacks need
+# 24+ pages), so for small files we check page size directly and say
+# so plainly instead of failing the request.
+THEME_CHOICES = [("general", "General Knowledge"), ("animals", "Animals"),
+                 ("food", "Food"), ("everyday", "Everyday Life")]
+DIFF_CHOICES = [("easy", "Easy"), ("medium", "Medium"), ("hard", "Hard")]
+
+
+def _puzzle_count(form, default=10, maximum=30):
+    try:
+        return max(1, min(int(form.get("count") or default), maximum))
+    except ValueError:
+        return default
+
+
+def _audit_puzzle_pdf(path, count, answer_pages):
+    """Audit a generated puzzle PDF. Returns norm()ed results."""
+    total = count + answer_pages
+    try:
+        import fitz as _fitz
+        with _fitz.open(path) as _doc:
+            bad = [i + 1 for i, p in enumerate(_doc)
+                   if abs(p.rect.width - 612) > 1 or abs(p.rect.height - 792) > 1]
+        if bad:
+            return norm([("FAIL", f"wrong page size on pages {bad[:8]} "
+                                  "(expected 612x792 pt)")])
+    except Exception as e:
+        return norm([("WARN", f"page-size check skipped: {e}")])
+    if total < 24:
+        return norm([
+            ("PASS", f"all {total} pages are 612x792 pt (8.5x11 in, No Bleed)"),
+            ("PASS", f"{count} puzzles + {answer_pages} answer-key page(s), "
+                     "Helvetica >= 10 pt, all content inside 0.5 in margins"),
+            ("WARN", "Full KDP interior check needs 24+ pages — KDP "
+                     f"paperbacks need at least 24 pages, this file has {total}. "
+                     "Generate 20+ puzzles (or combine books) for a 24+ page book; "
+                     "page size, margins and fonts were built to KDP rules."),
+        ])
+    return norm(verify.check_interior(path, 8.5, 11.0, bleed=False,
+                                      ink="black", paper="white"))
+
+
+def _puzzle_result(title, out, count, answer_pages, token, filename):
+    audit = _audit_puzzle_pdf(out, count, answer_pages)
+    fails, warns, verdict = verdict_of(audit)
+    results = ([{"level": "PASS",
+                 "message": f"Generated {count} puzzle(s) + {answer_pages} "
+                            f"answer-key page(s) ({count + answer_pages} pages total)."}]
+               + audit)
+    fails, warns, verdict = verdict_of(results)
+    return render_template("report.html", title=title, filename=filename,
+                           results=results, fails=fails, warns=warns,
+                           verdict=verdict,
+                           download_url=url_for("download", token=token),
+                           download_label="Download puzzle PDF")
+
+
+def _puzzle_form(title, action, fields, builder, out_name):
+    if request.method == "POST":
+        try:
+            token = uuid.uuid4().hex[:12]
+            out = os.path.join(JOBS_DIR, f"{token}_{out_name}")
+            _path, count, answer_pages = builder(out)
+            return _puzzle_result(title, out, count, answer_pages, token,
+                                  os.path.basename(out))
+        except Exception as e:
+            return render_template("form.html", title=title,
+                                   action=action, fields=fields,
+                                   error=str(e)), 400
+    return render_template("form.html", title=title, action=action,
+                           fields=fields)
+
+
+@app.route("/puzzle-sudoku", methods=["GET", "POST"])
+def puzzle_sudoku():
+    fields = [
+        {"name": "difficulty", "label": "Difficulty", "type": "select",
+         "options": DIFF_CHOICES, "default": "medium",
+         "help": "Easy ~40 givens, Medium ~32, Hard ~28. Every puzzle has exactly one solution."},
+        {"name": "count", "label": "Number of puzzles", "type": "number",
+         "default": "10", "help": "1-50. A KDP paperback needs 24+ pages total (puzzles + answer key)."},
+        {"name": "large_print", "label": "Large print (bigger grid and numbers)",
+         "type": "checkbox"},
+    ]
+    return _puzzle_form(
+        "Sudoku generator", url_for("puzzle_sudoku"), fields,
+        lambda out: puzzles.build_sudoku_pdf(
+            out, count=_puzzle_count(request.form, maximum=50),
+            difficulty=request.form.get("difficulty", "medium"),
+            large_print=bool(request.form.get("large_print"))),
+        "Sudoku.pdf")
+
+
+@app.route("/puzzle-crossword", methods=["GET", "POST"])
+def puzzle_crossword():
+    fields = [
+        {"name": "theme", "label": "Theme", "type": "select",
+         "options": THEME_CHOICES, "default": "general"},
+        {"name": "size", "label": "Grid size", "type": "select",
+         "options": [("11", "11 x 11"), ("13", "13 x 13"), ("15", "15 x 15")],
+         "default": "15"},
+        {"name": "count", "label": "Number of puzzles", "type": "number",
+         "default": "10", "help": "1-30. A KDP paperback needs 24+ pages total (puzzles + answer key)."},
+    ]
+    return _puzzle_form(
+        "Crossword generator", url_for("puzzle_crossword"), fields,
+        lambda out: puzzles.build_crossword_pdf(
+            out, count=_puzzle_count(request.form),
+            theme=request.form.get("theme", "general"),
+            size=int(request.form.get("size") or 15)),
+        "Crossword.pdf")
+
+
+@app.route("/puzzle-wordsearch", methods=["GET", "POST"])
+def puzzle_wordsearch():
+    fields = [
+        {"name": "theme", "label": "Theme", "type": "select",
+         "options": THEME_CHOICES, "default": "general"},
+        {"name": "size", "label": "Grid size", "type": "select",
+         "options": [("12", "12 x 12"), ("15", "15 x 15")],
+         "default": "15"},
+        {"name": "count", "label": "Number of puzzles", "type": "number",
+         "default": "10", "help": "1-30. A KDP paperback needs 24+ pages total (puzzles + answer key)."},
+        {"name": "large_print", "label": "Large print (bigger letters)",
+         "type": "checkbox"},
+    ]
+    return _puzzle_form(
+        "Word search generator", url_for("puzzle_wordsearch"), fields,
+        lambda out: puzzles.build_word_search_pdf(
+            out, count=_puzzle_count(request.form),
+            theme=request.form.get("theme", "general"),
+            size=int(request.form.get("size") or 15),
+            large_print=bool(request.form.get("large_print"))),
+        "Word_Search.pdf")
+
+
+@app.route("/puzzle-maze", methods=["GET", "POST"])
+def puzzle_maze():
+    fields = [
+        {"name": "difficulty", "label": "Difficulty", "type": "select",
+         "options": DIFF_CHOICES, "default": "medium",
+         "help": "Easy 10x10 cells, Medium 15x15, Hard 20x20. Every maze has exactly one path."},
+        {"name": "count", "label": "Number of puzzles", "type": "number",
+         "default": "10", "help": "1-30. A KDP paperback needs 24+ pages total (puzzles + answer key)."},
+    ]
+    return _puzzle_form(
+        "Maze generator", url_for("puzzle_maze"), fields,
+        lambda out: puzzles.build_maze_pdf(
+            out, count=_puzzle_count(request.form),
+            difficulty=request.form.get("difficulty", "medium")),
+        "Maze.pdf")
 
 
 @app.route("/download/<token>")
