@@ -12,8 +12,11 @@ Modules:
                   grids, matching, fair-play cases).
   puzzles       REAL puzzle generators (Sudoku, Crossword, Word Search,
                   Maze) + KDP-ready PDF builders (8.5x11, No Bleed).
+  book_builder  Build a whole book: interior (title, copyright,
+                  contents, how-to-play, puzzles, answer key) + a real
+                  designed cover sized from the true page count.
 
 Visual references live in ~/workspace/kdp-studio/references/ with a
 CATALOG.md describing each one (style, palette, layout, lesson).
 """
-__version__ = "1.1.0"
+__version__ = "1.2.0"

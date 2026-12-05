@@ -813,8 +813,9 @@ def _draw_crossword_grid(c, cw, x0, y_top, size_pt, show_solution=False):
     c.rect(x0, y_top - size_pt, size_pt, size_pt, stroke=1, fill=0)
 
 
-def _draw_clues_two_columns(c, across, down, y_top, font_pt=10):
-    col_w = (CONTENT_W - 20) / 2
+def _draw_clues_two_columns(c, across, down, y_top, font_pt=10,
+                            content_w=CONTENT_W):
+    col_w = (content_w - 20) / 2
     x_left, x_right = MARGIN, MARGIN + col_w + 20
     for x, title, clues in ((x_left, "Across", across),
                             (x_right, "Down", down)):
@@ -1018,6 +1019,18 @@ def build_maze_pdf(out_path, count=10, difficulty="medium"):
     return out_path, count, answer_pages
 
 
+# Public aliases for the single-page drawing helpers, used by the
+# Book Builder (v1.2) to draw one puzzle into a shared book canvas.
+# The per-generator build_*_pdf functions above are unchanged.
+draw_sudoku_grid = _draw_sudoku_grid
+draw_crossword_grid = _draw_crossword_grid
+draw_crossword_clues = _draw_clues_two_columns
+draw_word_search_grid = _draw_word_search_grid
+draw_maze = _draw_maze
+wrap_text = _wrap
+page_header = _header
+
+
 __all__ = [
     "SUDOKU_GIVENS", "SUDOKU_LABELS", "WORD_BANKS", "THEME_LABELS",
     "MAZE_CELLS", "MAZE_LABELS",
@@ -1028,4 +1041,6 @@ __all__ = [
     "generate_maze", "maze_solution_cells", "verify_maze",
     "build_sudoku_pdf", "build_crossword_pdf", "build_word_search_pdf",
     "build_maze_pdf",
+    "draw_sudoku_grid", "draw_crossword_grid", "draw_crossword_clues",
+    "draw_word_search_grid", "draw_maze", "wrap_text", "page_header",
 ]

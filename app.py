@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""KDP Studio Web v1.1 — free web version of the KDP Studio program.
+"""KDP Studio Web v1.2 — free web version of the KDP Studio program.
 
 Wraps the kdp_studio engine (rules, verify, fix, cover) in a small Flask
 app so any KDP author can upload a book and get a precise review against
@@ -23,6 +23,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from flask import Flask, abort, render_template, request, send_file, url_for
 from werkzeug.utils import secure_filename
 
+from kdp_studio import book_builder
 from kdp_studio import cover as cover_mod
 from kdp_studio import fix, puzzles, rules, verify
 
@@ -113,6 +114,8 @@ def common_fields(pages_default="110", bleed=False):
 @app.route("/")
 def index():
     tools = [
+        ("build-book", "Build a complete book",
+         "Pick your puzzles and get a whole KDP book: interior PDF + designed cover PDF, both checked against KDP rules."),
         ("check-interior", "Review interior PDF",
          "Full KDP review: page size, fonts, image DPI, margins, gutter, and a pixel-level bleed audit."),
         ("check-cover", "Review cover PDF",
@@ -534,6 +537,119 @@ def puzzle_maze():
             out, count=_puzzle_count(request.form),
             difficulty=request.form.get("difficulty", "medium")),
         "Maze.pdf")
+
+
+# ------------------------------------------------------- book builder (v1.2)
+# One flow: pick puzzles -> a complete KDP book (interior + designed
+# cover), both files verified before download. A mix under 24 pages
+# is refused with a clear message, never silently delivered.
+def _book_count(value, default=10):
+    try:
+        return max(0, min(30, int(value)))
+    except (TypeError, ValueError):
+        return default
+
+
+@app.route("/build-book", methods=["GET", "POST"])
+def build_book():
+    fields = [
+        {"name": "title", "label": "Book title", "type": "text",
+         "required": True, "default": "The Big Puzzle Book"},
+        {"name": "subtitle", "label": "Subtitle", "type": "text",
+         "default": "Sudoku • Crosswords • Word Search • Mazes"},
+        {"name": "author", "label": "Author", "type": "text",
+         "default": "PLAYFULINK"},
+        {"name": "trim", "label": "Trim size", "type": "select",
+         "options": [("8.5x11", "8.5 x 11 in"), ("8.5x8.5", "8.5 x 8.5 in"),
+                     ("6x9", "6 x 9 in")], "default": "8.5x11",
+         "help": "KDP paperbacks need at least 24 pages — the builder "
+                 "refuses a smaller mix and tells you how many more "
+                 "puzzles to add."},
+        {"name": "sudoku_count", "label": "Sudoku puzzles (0-30)",
+         "type": "number", "default": "10"},
+        {"name": "sudoku_difficulty", "label": "Sudoku difficulty",
+         "type": "select", "options": DIFF_CHOICES, "default": "medium"},
+        {"name": "crossword_count", "label": "Crossword puzzles (0-30)",
+         "type": "number", "default": "10"},
+        {"name": "theme", "label": "Theme (crosswords + word search)",
+         "type": "select", "options": THEME_CHOICES, "default": "general"},
+        {"name": "wordsearch_count", "label": "Word search puzzles (0-30)",
+         "type": "number", "default": "10"},
+        {"name": "maze_count", "label": "Maze puzzles (0-30)",
+         "type": "number", "default": "10"},
+        {"name": "maze_difficulty", "label": "Maze difficulty",
+         "type": "select", "options": DIFF_CHOICES, "default": "medium"},
+        {"name": "large_print", "label": "Large print (bigger grids and letters)",
+         "type": "checkbox"},
+        {"name": "back_text", "label": "Back-cover text", "type": "textarea",
+         "default": book_builder.DEFAULT_BACK_TEXT},
+    ]
+    if request.method == "POST":
+        try:
+            trim_w, trim_h = parse_trim(request.form.get("trim", "8.5x11"))
+            token_i = uuid.uuid4().hex[:12]
+            token_c = uuid.uuid4().hex[:12]
+            interior = os.path.join(JOBS_DIR, f"{token_i}_BOOK_Interior.pdf")
+            cover_path = os.path.join(JOBS_DIR, f"{token_c}_BOOK_Cover.pdf")
+            manifest = book_builder.build_book(
+                interior, cover_path,
+                back_text=request.form.get("back_text", "")
+                or book_builder.DEFAULT_BACK_TEXT,
+                title=request.form.get("title", "") or "My Puzzle Book",
+                subtitle=request.form.get("subtitle", ""),
+                author=request.form.get("author", "") or "PLAYFULINK",
+                trim_w=trim_w, trim_h=trim_h,
+                sudoku=_book_count(request.form.get("sudoku_count")),
+                crossword=_book_count(request.form.get("crossword_count")),
+                word_search=_book_count(request.form.get("wordsearch_count")),
+                maze=_book_count(request.form.get("maze_count")),
+                sudoku_difficulty=request.form.get("sudoku_difficulty",
+                                                   "medium"),
+                maze_difficulty=request.form.get("maze_difficulty", "medium"),
+                theme=request.form.get("theme", "general"),
+                large_print=bool(request.form.get("large_print")))
+            total = manifest["total_pages"]
+            # Verify BOTH files before offering them.
+            interior_res = norm(verify.check_interior(
+                interior, trim_w, trim_h, pages=total, bleed=False,
+                ink="black", paper="white"))
+            cover_res = norm(verify.check_cover(
+                cover_path, trim_w, trim_h, pages=total,
+                ink="black", paper="white",
+                spine_text=manifest["spine_text_drawn"]))
+            results = (
+                [{"level": "PASS",
+                  "message": f"Book built: {total} pages "
+                             f"({manifest['trim']} in, black ink, white paper)."}]
+                + [{"level": r["level"], "message": "Interior — " + r["message"]}
+                   for r in interior_res]
+                + [{"level": r["level"], "message": "Cover — " + r["message"]}
+                   for r in cover_res])
+            fails, warns, verdict = verdict_of(results)
+            if fails:
+                # Never offer a failed book as "ready".
+                return render_template(
+                    "report.html", title="Book build — checks failed",
+                    filename=os.path.basename(interior),
+                    results=results, fails=fails, warns=warns,
+                    verdict="NOT READY"), 200
+            return render_template(
+                "report.html", title="Your book is ready",
+                filename=os.path.basename(interior),
+                results=results, fails=fails, warns=warns,
+                verdict=verdict,
+                downloads=[
+                    (url_for("download", token=token_i),
+                     f"Download interior PDF ({total} pages)"),
+                    (url_for("download", token=token_c),
+                     "Download cover PDF"),
+                ])
+        except Exception as e:
+            return render_template("form.html", title="Build a complete book",
+                                   action=url_for("build_book"), fields=fields,
+                                   error=str(e)), 400
+    return render_template("form.html", title="Build a complete book",
+                           action=url_for("build_book"), fields=fields)
 
 
 @app.route("/download/<token>")

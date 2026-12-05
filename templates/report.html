@@ -11,6 +11,9 @@
 {% if download_url %}
 <p><a class="download" href="{{ download_url }}">{{ download_label }}</a></p>
 {% endif %}
+{% if downloads %}
+<p>{% for url, label in downloads %}<a class="download" href="{{ url }}">{{ label }}</a> {% endfor %}</p>
+{% endif %}
 <ul class="results">
   {% for r in results %}
   <li class="{{ r.level | lower }}"><span class="badge">{{ r.level }}</span> {{ r.message }}</li>
