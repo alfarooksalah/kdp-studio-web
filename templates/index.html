@@ -1,27 +1,23 @@
 {% extends "base.html" %}
-{% block title %}KDP Studio — Review, fix and price your KDP book{% endblock %}
+{% block title %}{{ t("KDP Studio — Review, fix and price your KDP book") }}{% endblock %}
 {% block content %}
-<h1>Design a book Amazon will accept.</h1>
-<p class="lead">Upload your interior or cover PDF and KDP Studio checks it against
-Amazon KDP's rules — page size, fonts, image DPI, margins, gutter, bleed —
-the same checks that catch most rejections. No account, no payment.</p>
+<h1>{{ t("Design a book Amazon will accept.") }}</h1>
+<p class="lead">{{ t("Upload your interior or cover PDF and KDP Studio checks it against Amazon KDP's rules — page size, fonts, image DPI, margins, gutter, bleed — the same checks that catch most rejections. No account, no payment.") }}</p>
 <div class="grid">
   {% for slug, name, desc in tools %}
   <a class="card" href="{{ url_for(slug.replace('-', '_')) }}">
-    <h2>{{ name }}</h2>
-    <p>{{ desc }}</p>
-    <span class="go">Open →</span>
+    <h2>{{ t(name) }}</h2>
+    <p>{{ t(desc) }}</p>
+    <span class="go">{{ t("Open →") }}</span>
   </a>
   {% endfor %}
 </div>
 <section class="why">
-  <h2>Why authors get rejected — and what we check</h2>
+  <h2>{{ t("Why authors get rejected — and what we check") }}</h2>
   <ul>
-    <li><b>Insufficient bleed:</b> colour must continue past the trim line into the 0.125″ bleed zone — we audit every page pixel by pixel.</li>
-    <li><b>Wrong spine:</b> colour interiors use 0.002347″/page, black ink 0.002252″ — a wrong spine makes the cover the wrong size.</li>
-    <li><b>Margins &amp; gutter:</b> content too close to the edge, or colour in the gutter where no bleed is allowed.</li>
-    <li><b>Low DPI &amp; small fonts:</b> images under 300 DPI, text under 7 pt.</li>
-    <li><b>Metadata:</b> title+subtitle over 200 characters, too many keywords, or a description over 4,000 characters.</li>
+    {% for b in why_bullets %}
+    <li>{{ b|safe }}</li>
+    {% endfor %}
   </ul>
 </section>
 {% endblock %}

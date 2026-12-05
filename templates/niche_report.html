@@ -1,0 +1,104 @@
+{% extends "base.html" %}
+{% block title %}{{ t(title) }} — KDP Studio{% endblock %}
+{% block content %}
+<a class="back" href="{{ url_for('index') }}">{{ t("← All tools") }}</a>
+<h1>{{ t(title) }}</h1>
+<p class="note"><b>{{ t("Honest labels:") }}</b> {{ t("every number below marked \"from the author\" is something <i>you</i> pasted from Amazon — the program cannot fetch live Amazon data. Every value marked \"computed\" is calculated from your inputs. Nothing here is live Amazon data.")|safe }}</p>
+<div class="verdict {% if verdict == 'READY' %}ok{% else %}bad{% endif %}">
+  {{ t(verdict) }}
+  {% if fixes %}· {{ fixes|length }} {{ t("fix(es) needed") }}{% endif %}
+</div>
+
+{% if fixes %}
+<h2>{{ t("Fix this before you build") }}</h2>
+<ul class="results">
+  {% for fix in fixes %}
+  <li class="fail"><span class="badge">{{ t("FIX") }}</span> {{ fix }}</li>
+  {% endfor %}
+</ul>
+{% endif %}
+{% if notes %}
+<ul class="results">
+  {% for note in notes %}
+  <li class="warn"><span class="badge">{{ t("NOTE") }}</span> {{ note }}</li>
+  {% endfor %}
+</ul>
+{% endif %}
+
+<h2>{{ t("1. Niche + trademark (from the author)") }}</h2>
+<ul class="results">
+  <li class="pass"><span class="badge">{{ t("INPUT") }}</span> {{ niche.bsr_count }} {{ t("competitor BSR(s) pasted") }}, {{ niche.price_count }} {{ t("price(s) pasted") }} — {{ t("from the author") }}.</li>
+  {% if niche.avg_bsr is not none %}
+  <li class="pass"><span class="badge">{{ t("COMPUTED") }}</span> {{ t("Average BSR") }}: {{ niche.avg_bsr|round(0)|int }} ({{ t("best") }} {{ niche.min_bsr|int }}, {{ t("worst") }} {{ niche.max_bsr|int }}).</li>
+  {% endif %}
+  {% if niche.avg_price is not none %}
+  <li class="pass"><span class="badge">{{ t("COMPUTED") }}</span> {{ t("Average price") }}: ${{ niche.avg_price|round(2) }} — {{ t("from the author") }}.</li>
+  {% endif %}
+  {% for reason in niche.reasons %}
+  <li class="{% if niche.verdict == 'weak' %}fail{% elif niche.verdict == 'promising' %}warn{% else %}pass{% endif %}"><span class="badge">{{ niche.verdict|upper }}</span> {{ reason }}</li>
+  {% endfor %}
+</ul>
+<h3>{{ t("Trademark — check it yourself (the program cannot query USPTO)") }}</h3>
+<ul class="results">
+  {% for item in uspto_items %}
+  <li class="warn"><span class="badge">{{ t("CHECK") }}</span> {{ item }}</li>
+  {% endfor %}
+</ul>
+
+<h2>{{ t("2. Gaps from 1–3 star reviews (from the author)") }}</h2>
+{% if gaps %}
+  {% for g in gaps %}
+  <h3>{{ g.gap }}</h3>
+  <ul class="results">
+    {% for c in g.complaints %}
+    <li class="warn"><span class="badge">{{ t("SAID") }}</span> "{{ c }}"</li>
+    {% endfor %}
+    <li class="pass"><span class="badge">{{ t("BUILD") }}</span> {{ g.our_answer }}</li>
+  </ul>
+  {% endfor %}
+{% else %}
+<p class="note">{{ t("No complaints pasted — paste competitors' 1-3 star complaints to find what your book must do better.") }}</p>
+{% endif %}
+
+<h2>{{ t("3. Cover thumbnail test (120 px wide)") }}</h2>
+{% if thumb_uri %}
+<p class="note">{{ t("Cover tested:") }} <b>{{ cover_name }}</b>. {{ t("Left: full size. Right: 120 px wide — how shoppers first see it.") }}</p>
+<div style="display:flex;gap:24px;align-items:flex-start;flex-wrap:wrap">
+  <figure style="margin:0"><img src="{{ display_uri }}" alt="Cover full size" style="max-width:320px;border:1px solid #ccc"><figcaption>{{ t("Full size") }}</figcaption></figure>
+  <figure style="margin:0"><img src="{{ thumb_uri }}" alt="Cover at 120 px wide" style="border:1px solid #ccc"><figcaption>{{ t("120 px wide") }}</figcaption></figure>
+</div>
+<ul class="results">
+  <li class="{{ 'pass' if thumb_answers.title_readable else 'fail' }}"><span class="badge">{{ t("YES") if thumb_answers.title_readable else t("NO") }}</span> {{ t("Title readable at 120 px") }}</li>
+  <li class="{{ 'pass' if thumb_answers.colours_stand_out else 'fail' }}"><span class="badge">{{ t("YES") if thumb_answers.colours_stand_out else t("NO") }}</span> {{ t("Colours stand out from competitors") }}</li>
+  <li class="{{ 'pass' if thumb_answers.puzzle_visible else 'fail' }}"><span class="badge">{{ t("YES") if thumb_answers.puzzle_visible else t("NO") }}</span> {{ t("Puzzle visible at 120 px") }}</li>
+</ul>
+<p class="note">{{ t("Tick what you see on the form, then run again — the verdict only counts a check you ticked yourself.") }}</p>
+{% else %}
+<p class="note">{{ t("No cover uploaded — upload your cover (or pick a generated one) to test it at 120 px wide.") }}</p>
+{% endif %}
+
+<h2>{{ t("4. Backend keywords + break-even ACOS") }}</h2>
+{% if kw.issues %}
+<ul class="results">
+  {% for issue in kw.issues %}
+  <li class="fail"><span class="badge">{{ t("FIX") }}</span> {{ issue }}</li>
+  {% endfor %}
+</ul>
+{% else %}
+<p class="note">{{ t("Keywords pass: 7 filled, none over 50 characters, no word repeats another keyword, no word repeats the title.") }}</p>
+{% endif %}
+{% if acos is not none %}
+<ul class="results">
+  <li class="pass"><span class="badge">{{ t("COMPUTED") }}</span> {{ t("Your break-even ACOS:") }} {{ acos }}% (royalty ${{ royalty }} / price ${{ price }} × 100). {{ t("Above this ACOS an ad loses money; below it, it earns.") }}</li>
+</ul>
+{% else %}
+<p class="note">{{ t("Break-even ACOS: fill in your royalty per copy and list price to compute it.") }}</p>
+{% endif %}
+<h3>{{ t("Examples from our own books (examples, not live data)") }}</h3>
+<ul class="results">
+  {% for book, acos_ex in examples %}
+  <li class="pass"><span class="badge">{{ t("EXAMPLE") }}</span> {{ book }}: break-even ACOS {{ acos_ex }}% ({{ t("COMPUTED") }}).</li>
+  {% endfor %}
+</ul>
+<p class="note">{{ t("A PASS here means the inputs you pasted pass the program's checks. Amazon's own review is always the final word.") }}</p>
+{% endblock %}

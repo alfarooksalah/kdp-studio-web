@@ -1,12 +1,12 @@
 {% extends "base.html" %}
-{% block title %}{{ title }} — KDP Studio{% endblock %}
+{% block title %}{{ t(title) }} — KDP Studio{% endblock %}
 {% block content %}
-<a class="back" href="{{ url_for('index') }}">← All tools</a>
-<h1>{{ title }}</h1>
-{% if filename %}<p class="file">File: <b>{{ filename }}</b></p>{% endif %}
+<a class="back" href="{{ url_for('index') }}">{{ t("← All tools") }}</a>
+<h1>{{ t(title) }}</h1>
+{% if filename %}<p class="file">{{ t("File:") }} <b>{{ filename }}</b></p>{% endif %}
 <div class="verdict {% if verdict.startswith('READY') %}ok{% elif verdict == 'NOT READY' %}bad{% else %}calc{% endif %}">
-  {{ verdict }}
-  {% if fails is defined %}· {{ fails }} FAIL · {{ warns }} WARN{% endif %}
+  {{ t(verdict) }}
+  {% if fails is defined %}· {{ fails }} {{ t("FAIL") }} · {{ warns }} {{ t("WARN") }}{% endif %}
 </div>
 {% if download_url %}
 <p><a class="download" href="{{ download_url }}">{{ download_label }}</a></p>
@@ -16,8 +16,8 @@
 {% endif %}
 <ul class="results">
   {% for r in results %}
-  <li class="{{ r.level | lower }}"><span class="badge">{{ r.level }}</span> {{ r.message }}</li>
+  <li class="{{ r.level | lower }}"><span class="badge">{{ t(r.level) }}</span> {{ r.message }}</li>
   {% endfor %}
 </ul>
-<p class="note">A PASS means the file matches KDP's written rules. Amazon's own review is the final word — always check the KDP Previewer before you submit.</p>
+<p class="note">{{ t("A PASS means the file matches KDP's written rules. Amazon's own review is the final word — always check the KDP Previewer before you submit.") }}</p>
 {% endblock %}

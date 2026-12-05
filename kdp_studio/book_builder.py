@@ -37,26 +37,41 @@ from .puzzles import (
 )
 
 MIN_PAGES = 24
+MAX_PAGES = 828  # KDP black-ink paperback maximum
 FRONT_MATTER_PAGES = 4  # title, copyright, contents, how to play
-MAX_PER_TYPE = 30
+MAX_PER_TYPE = 100  # v1.6: big books (100-300+ puzzles) need room
 
-PUZZLE_TYPES = ("sudoku", "crossword", "word_search", "maze")
+PUZZLE_TYPES = ("sudoku", "crossword", "word_search", "maze",
+                "cryptogram", "kakuro", "word_scramble", "bingo")
 TYPE_LABELS = {
     "sudoku": "Sudoku",
     "crossword": "Crosswords",
     "word_search": "Word Search",
     "maze": "Mazes",
+    "cryptogram": "Cryptograms",
+    "kakuro": "Kakuro",
+    "word_scramble": "Word Scrambles",
+    "bingo": "Bingo",
 }
 TYPE_INSTRUCTIONS = {
     "sudoku": "Fill each row, column and 3 x 3 box with 1 to 9.",
     "crossword": "Fill the grid from the clues. One letter per square.",
     "word_search": "Find the listed words — across, down or diagonal.",
     "maze": "Find your way from START to FINISH. One path only.",
+    "cryptogram": "Each letter stands for another — decode the quote.",
+    "kakuro": "Fill each run so the digits add up to the clue. "
+              "No repeats in a run.",
+    "word_scramble": "Unscramble each word. One answer per line.",
+    "bingo": "Mark each called number on your card — five in a row wins.",
 }
 HOW_TO_PLAY = {
     "sudoku": ("Sudoku", "Fill each row, column and 3 x 3 box with the "
                 "numbers 1 to 9. Each puzzle has exactly one solution — "
-                "if you get stuck, the answer is in the Answer Key."),
+                "if you get stuck, the answer is in the Answer Key. "
+                "Each Sudoku shows a Solver rating (1–5): our own scale, "
+                "measured by the techniques our solver needs to crack "
+                "it — not by the number of givens, and not a standard "
+                "scale."),
     "crossword": ("Crosswords", "Read the clues and fill the grid, one "
                   "letter per square. Words read across and down, and "
                   "every crossing letter must agree in both words."),
@@ -65,12 +80,39 @@ HOW_TO_PLAY = {
                     "forwards or backwards. Circle each word as you find it."),
     "maze": ("Mazes", "Find your way from START to FINISH. There is "
              "only one correct path — dead ends are part of the fun."),
+    "cryptogram": ("Cryptograms", "A famous quote is hidden behind a "
+                   "letter code: every letter stands for a different "
+                   "letter. Use the letter patterns and the words you "
+                   "can guess to crack the code. The full key is in "
+                   "the Answer Key."),
+    "kakuro": ("Kakuro", "Fill the white squares with digits 1 to 9 so "
+               "each run adds up to its clue number. No digit repeats "
+               "inside a run. Every Kakuro in this book has exactly "
+               "one solution — proven by counting, like our Sudoku."),
+    "word_scramble": ("Word Scrambles", "The letters of each word are "
+                      "mixed up. Put them back in the right order and "
+                      "write the word in the boxes. The answers are in "
+                      "the Answer Key."),
+    "bingo": ("Bingo", "Each card has 25 squares with a FREE centre. "
+              "Call the numbers in order from the call list in the "
+              "Answer Key and mark them on your card. Five in a row — "
+              "across, down or diagonal — wins."),
+}
+# Cover theme per puzzle type (v1.6): the four new types share the
+# theme colour of their closest v1.1 cousin, so the cover system
+# stays at five colours. Documented choice, not a guess.
+THEME_FOR_TYPE = {
+    "sudoku": "sudoku", "crossword": "crossword",
+    "word_search": "word_search", "maze": "maze",
+    "cryptogram": "crossword", "kakuro": "sudoku",
+    "word_scramble": "word_search", "bingo": "maze",
 }
 
 DEFAULT_BACK_TEXT = (
-    "Hours of brain-training fun — Sudoku, crosswords, word searches "
-    "and mazes, all with full answer keys at the back. Great for quiet "
-    "afternoons, travel and gifts."
+    "Hours of brain-training fun — Sudoku, crosswords, word searches, "
+    "mazes, cryptograms, Kakuro, word scrambles and bingo, all with "
+    "full answer keys at the back. Great for quiet afternoons, travel "
+    "and gifts."
 )
 
 
@@ -83,12 +125,18 @@ def _clamp_count(n, default=10):
 
 def _answer_pages(counts):
     """Answer-key pages per type (same layout as the v1.1 generators):
-    Sudoku 2 solutions per page, everything else 1 per page."""
+    Sudoku 2 solutions per page, everything else 1 per page. Bingo
+    is special: all cards share ONE call-list page, however many
+    cards the book has."""
     return {
         "sudoku": math.ceil(counts["sudoku"] / 2),
         "crossword": counts["crossword"],
         "word_search": counts["word_search"],
         "maze": counts["maze"],
+        "cryptogram": counts["cryptogram"],
+        "kakuro": counts["kakuro"],
+        "word_scramble": counts["word_scramble"],
+        "bingo": 1 if counts["bingo"] else 0,
     }
 
 
@@ -96,7 +144,10 @@ def _answer_pages(counts):
 def plan_book(title="My Puzzle Book", subtitle="", author="PLAYFULINK",
               trim_w=8.5, trim_h=11.0,
               sudoku=10, crossword=10, word_search=10, maze=10,
+              cryptogram=0, kakuro=0, word_scramble=0, bingo=0,
               sudoku_difficulty="medium", maze_difficulty="medium",
+              cryptogram_difficulty="medium", kakuro_difficulty="medium",
+              scramble_difficulty="medium",
               theme="general", crossword_size=15, word_search_size=15,
               large_print=False, seed=None):
     """Generate all puzzles and compute the real page plan.
@@ -110,12 +161,16 @@ def plan_book(title="My Puzzle Book", subtitle="", author="PLAYFULINK",
         "crossword": _clamp_count(crossword),
         "word_search": _clamp_count(word_search),
         "maze": _clamp_count(maze),
+        "cryptogram": _clamp_count(cryptogram),
+        "kakuro": _clamp_count(kakuro),
+        "word_scramble": _clamp_count(word_scramble),
+        "bingo": _clamp_count(bingo),
     }
     total_puzzles = sum(counts.values())
     if total_puzzles == 0:
         raise ValueError(
-            "Choose at least one puzzle: set a count above 0 for Sudoku, "
-            "Crosswords, Word Search or Mazes.")
+            "Choose at least one puzzle: set a count above 0 for any "
+            "puzzle type.")
     ans_pages = _answer_pages(counts)
     total_pages = FRONT_MATTER_PAGES + total_puzzles + sum(ans_pages.values())
     if total_pages < MIN_PAGES:
@@ -125,6 +180,11 @@ def plan_book(title="My Puzzle Book", subtitle="", author="PLAYFULINK",
             f"paperbacks need at least {MIN_PAGES} pages. Add at least "
             f"{need} more puzzle(s) (raise any puzzle count above) and "
             "try again. A book under 24 pages cannot be uploaded to KDP.")
+    if total_pages > MAX_PAGES:
+        raise ValueError(
+            f"Your book would have {total_pages} pages — KDP black-ink "
+            f"paperbacks allow at most {MAX_PAGES} pages. Lower the "
+            "puzzle counts and try again.")
     rng = random.Random(seed) if seed is not None else random.Random()
     data = {}
     if counts["sudoku"]:
@@ -140,6 +200,27 @@ def plan_book(title="My Puzzle Book", subtitle="", author="PLAYFULINK",
     if counts["maze"]:
         data["maze"] = [puzzles.generate_maze(maze_difficulty, rng)
                         for _ in range(counts["maze"])]
+    if counts["cryptogram"]:
+        data["cryptogram"] = [puzzles.generate_cryptogram(
+            cryptogram_difficulty, rng)
+            for _ in range(counts["cryptogram"])]
+    if counts["kakuro"]:
+        data["kakuro"] = [puzzles.generate_kakuro(kakuro_difficulty, rng)
+                          for _ in range(counts["kakuro"])]
+    if counts["word_scramble"]:
+        data["word_scramble"] = [puzzles.generate_word_scramble(
+            theme, scramble_difficulty, rng)
+            for _ in range(counts["word_scramble"])]
+    if counts["bingo"]:
+        # One set: N unique cards + ONE shared call list (the Answer
+        # Key prints the call list once, not once per card).
+        data["bingo"] = puzzles.generate_bingo_set(counts["bingo"], rng)
+    # Solver rating per Sudoku (v1.6): our own 1-5 scale, measured by
+    # the techniques the solver needs — shown on each Sudoku page and
+    # explained on the How to Play page. Parallel to data["sudoku"].
+    sudoku_ratings = [
+        puzzles.rate_sudoku_difficulty(p, s)["stars"]
+        for p, s in data.get("sudoku", [])]
     # Real page plan: front matter is exactly 4 pages, then one page
     # per puzzle, then the answer key in the same section order.
     page = FRONT_MATTER_PAGES + 1
@@ -173,6 +254,10 @@ def plan_book(title="My Puzzle Book", subtitle="", author="PLAYFULINK",
         "answer_pages": sum(ans_pages.values()),
         "sudoku_difficulty": sudoku_difficulty,
         "maze_difficulty": maze_difficulty,
+        "cryptogram_difficulty": cryptogram_difficulty,
+        "kakuro_difficulty": kakuro_difficulty,
+        "scramble_difficulty": scramble_difficulty,
+        "sudoku_ratings": sudoku_ratings,
         "theme": theme, "crossword_size": int(crossword_size),
         "word_search_size": int(word_search_size),
         "large_print": bool(large_print),
@@ -315,8 +400,16 @@ def _how_to_play_page(c, g, plan, page_no):
 # ------------------------------------------------------------ puzzle pages
 def _sudoku_page(c, g, plan, puzzle, number, page_no):
     label = puzzles.SUDOKU_LABELS.get(plan["sudoku_difficulty"], "Medium")
+    subtitle = TYPE_INSTRUCTIONS["sudoku"]
+    ratings = plan.get("sudoku_ratings") or []
+    if number - 1 < len(ratings) and ratings[number - 1]:
+        # Solver rating (v1.6): our own 1-5 scale, measured by the
+        # techniques the solver needs — not by the number of givens,
+        # and not a standard scale. Explained on How to Play.
+        subtitle += (f" Solver rating: {ratings[number - 1]}/5 — "
+                     "see How to Play.")
     _page_header(c, g, f"Sudoku #{number} — {label}",
-                 TYPE_INSTRUCTIONS["sudoku"], page_no)
+                 subtitle, page_no)
     base = 500 if plan["large_print"] else 450
     size = min(base, g["CW"], g["avail_h"])
     font = max(12, round((24 if plan["large_print"] else 20) * size / base))
@@ -429,6 +522,72 @@ def _word_search_page(c, g, plan, ws, number, page_no, solution=False):
                 yy -= 16
 
 
+def _cryptogram_page(c, g, plan, item, number, page_no, solution=False):
+    """One Cryptogram per page (puzzle: cipher + boxes; answer:
+    decoded quote + key)."""
+    if solution:
+        _page_header(c, g, f"Answer Key — Cryptogram #{number}",
+                     "The decoded quote, with the key that unlocks it.",
+                     page_no)
+    else:
+        label = str(item.get("difficulty", "medium")).capitalize()
+        _page_header(c, g, f"Cryptogram #{number} — {label}",
+                     TYPE_INSTRUCTIONS["cryptogram"], page_no)
+    puzzles.draw_cryptogram(c, item, g["M"], g["y_top"], g["CW"],
+                            show_solution=solution)
+
+
+def _kakuro_page(c, g, plan, item, number, page_no, solution=False):
+    """One Kakuro per page (puzzle: clues + empty grid; answer:
+    completed grid)."""
+    if solution:
+        _page_header(c, g, f"Answer Key — Kakuro #{number}",
+                     "The completed grid — one unique solution.",
+                     page_no)
+    else:
+        label = str(item.get("difficulty", "medium")).capitalize()
+        _page_header(c, g, f"Kakuro #{number} — {label}",
+                     TYPE_INSTRUCTIONS["kakuro"], page_no)
+    size = min(430, g["CW"], g["avail_h"])
+    puzzles.draw_kakuro_grid(c, item, (g["W"] - size) / 2, g["y_top"],
+                             size, show_solution=solution)
+
+
+def _word_scramble_page(c, g, plan, item, number, page_no,
+                        solution=False):
+    """One Word Scramble per page (puzzle: scrambled words + boxes;
+    answer: the words)."""
+    if solution:
+        _page_header(c, g, f"Answer Key — Word Scramble #{number}",
+                     "The unscrambled words.", page_no)
+    else:
+        label = str(item.get("difficulty", "medium")).capitalize()
+        _page_header(c, g, f"Word Scramble #{number} — {label}",
+                     TYPE_INSTRUCTIONS["word_scramble"], page_no)
+    puzzles.draw_word_scramble(c, item, g["M"], g["y_top"], g["CW"],
+                               show_solution=solution)
+
+
+def _bingo_page(c, g, plan, card, number, page_no):
+    """One Bingo card per page (a card IS the puzzle — no solution
+    page per card; the Answer Key prints the shared call list once)."""
+    _page_header(c, g, f"Bingo Card #{number}",
+                 TYPE_INSTRUCTIONS["bingo"], page_no)
+    size = min(430, g["CW"], g["avail_h"])
+    puzzles.draw_bingo_card(c, card, (g["W"] - size) / 2, g["y_top"],
+                            size)
+
+
+def _bingo_call_list_page(c, g, plan, page_no):
+    """The one shared Bingo call list (Answer Key)."""
+    _page_header(c, g, "Answer Key — Bingo Call List",
+                 "Call the numbers in this order and mark your card. "
+                 "Five in a row wins!", page_no)
+    puzzles.draw_bingo_call_list(
+        c, plan["data"]["bingo"]["call_list"], g["M"], g["y_top"],
+        g["CW"])
+
+
 def _maze_page(c, g, plan, maze, number, page_no, solution=False):
     label = puzzles.MAZE_LABELS.get(plan["maze_difficulty"], "Medium")
     if solution:
@@ -464,7 +623,10 @@ def build_interior_pdf(plan, out_path):
     c.showPage()
     for s in plan["sections"]:
         t = s["type"]
-        for i, item in enumerate(plan["data"][t], 1):
+        items = plan["data"][t]
+        if t == "bingo":
+            items = items["cards"]  # the set dict holds cards + call list
+        for i, item in enumerate(items, 1):
             page_no += 1
             if t == "sudoku":
                 _sudoku_page(c, g, plan, item[0], i, page_no)
@@ -472,6 +634,14 @@ def build_interior_pdf(plan, out_path):
                 _crossword_page(c, g, plan, item, i, page_no)
             elif t == "word_search":
                 _word_search_page(c, g, plan, item, i, page_no)
+            elif t == "cryptogram":
+                _cryptogram_page(c, g, plan, item, i, page_no)
+            elif t == "kakuro":
+                _kakuro_page(c, g, plan, item, i, page_no)
+            elif t == "word_scramble":
+                _word_scramble_page(c, g, plan, item, i, page_no)
+            elif t == "bingo":
+                _bingo_page(c, g, plan, item, i, page_no)
             else:
                 _maze_page(c, g, plan, item, i, page_no)
             c.showPage()
@@ -496,6 +666,28 @@ def build_interior_pdf(plan, out_path):
                 _word_search_page(c, g, plan, item, i, page_no,
                                   solution=True)
                 c.showPage()
+        elif t == "cryptogram":
+            for i, item in enumerate(items, 1):
+                page_no += 1
+                _cryptogram_page(c, g, plan, item, i, page_no,
+                                 solution=True)
+                c.showPage()
+        elif t == "kakuro":
+            for i, item in enumerate(items, 1):
+                page_no += 1
+                _kakuro_page(c, g, plan, item, i, page_no, solution=True)
+                c.showPage()
+        elif t == "word_scramble":
+            for i, item in enumerate(items, 1):
+                page_no += 1
+                _word_scramble_page(c, g, plan, item, i, page_no,
+                                    solution=True)
+                c.showPage()
+        elif t == "bingo":
+            # One shared call-list page, however many cards the book has.
+            page_no += 1
+            _bingo_call_list_page(c, g, plan, page_no)
+            c.showPage()
         else:
             for i, item in enumerate(items, 1):
                 page_no += 1
@@ -507,24 +699,78 @@ def build_interior_pdf(plan, out_path):
     return out_path, plan["total_pages"]
 
 
-def build_cover_pdf(plan, out_path, back_text=""):
+def _dominant_theme(plan):
+    """Theme + panel puzzle type for the cover.
+
+    Returns (theme, panel_type): the dominant puzzle type's theme, or
+    "mixed" (teal) when two or more types tie for first. panel_type is
+    the first tied type in canonical order, so the panel always shows
+    a real puzzle from the book."""
+    counts = plan["counts"]
+    top = max(counts.values())
+    winners = [t for t in PUZZLE_TYPES if counts[t] == top]
+    dominant = winners[0]
+    # Theme colour follows the dominant type's family (v1.6 map);
+    # a tie between two or more types is a mixed book (teal).
+    theme = THEME_FOR_TYPE[dominant] if len(winners) == 1 else "mixed"
+    return theme, dominant
+
+
+def _selling_points(plan):
+    """Short selling bullets for the back cover, from the real book."""
+    total = sum(plan["counts"].values())
+    included = [TYPE_LABELS[t] for t in PUZZLE_TYPES if plan["counts"][t]]
+    points = [f"{total} puzzles — " + ", ".join(included),
+              "Full answer key at the back"]
+    if plan["large_print"]:
+        points.append("Large print — easy on the eyes")
+    points.append("Great for travel, gifts & quiet afternoons")
+    return points
+
+
+def build_cover_pdf(plan, out_path, back_text="", cover_theme="auto",
+                    cover_style="genre_pop"):
     """Draw the real book cover, sized from the true page count.
+    The cover follows the trend brief (docs/cover-trend-brief.md):
+    theme color by dominant puzzle type (or the author's override),
+    a real puzzle from the book in the front panel, and the true
+    puzzle count on the badge. cover_style: "genre_pop" (default),
+    "big_number" (Direction B — cream field, the count as the hero
+    number) or "title_as_puzzle" (Direction C — the title words
+    hidden in a word-search grid and circled in the theme colour).
     Returns (path, spine_text_drawn)."""
+    theme, panel_type = _dominant_theme(plan)
+    if cover_theme and cover_theme != "auto":
+        theme = cover_theme
+    data = plan["data"].get(panel_type)
+    if panel_type == "bingo" and data:
+        sample = ("bingo", data["cards"][0])
+    else:
+        sample = (panel_type, data[0]) if data else None
     return cover_mod.build_book_cover(
         out_path, plan["trim_w"], plan["trim_h"], plan["total_pages"],
         ink="black", paper="white",
         title=plan["title"], subtitle=plan["subtitle"],
         author=plan["author"],
-        back_text=back_text or DEFAULT_BACK_TEXT)
+        back_text=back_text or DEFAULT_BACK_TEXT,
+        theme=theme, sample_puzzle=sample,
+        puzzle_count=sum(plan["counts"].values()),
+        large_print=plan["large_print"],
+        selling_points=_selling_points(plan),
+        style=cover_style)
 
 
 def build_book(interior_path, cover_path, back_text="", **kwargs):
     """Plan + build a whole book. Returns a manifest dict with paths,
     page counts, section start pages and the answer-key start page."""
+    cover_theme = kwargs.pop("cover_theme", "auto")
+    cover_style = kwargs.pop("cover_style", "genre_pop")
     plan = plan_book(**kwargs)
     build_interior_pdf(plan, interior_path)
     _cover_path, spine_drawn = build_cover_pdf(plan, cover_path,
-                                               back_text=back_text)
+                                               back_text=back_text,
+                                               cover_theme=cover_theme,
+                                               cover_style=cover_style)
     return {
         "title": plan["title"], "author": plan["author"],
         "trim": f"{plan['trim_w']}x{plan['trim_h']}",

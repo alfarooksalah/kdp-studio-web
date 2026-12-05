@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+{% block title %}{{ t("Our promise — KDP Studio") }}{% endblock %}
+{% block content %}
+<h1>{{ t("Our promise to you.") }}</h1>
+<p class="lead">{{ t("KDP Studio is built for authors who have been burned by tools that charge first and explain later. Here is exactly how we treat you — in plain words, no fine print.") }}</p>
+
+<h2>{{ t("Free tier — no card, no traps") }}</h2>
+<ul>
+  <li><b>{{ t("No card required.") }}</b> {{ t("The free tools never ask for a card number. There is nothing to be charged for.") }}</li>
+  <li><b>{{ t("No trial that turns into a subscription.") }}</b> {{ t("There is no free trial that silently converts into a paid plan. If a paid plan ever exists, you will choose it — it will never start by itself.") }}</li>
+  <li><b>{{ t("Every puzzle is solver-verified.") }}</b> {{ t("Every Sudoku we generate has exactly one solution, checked by counting solutions. Every maze has exactly one path from START to FINISH. Every word search word is verified placed. If a puzzle cannot be verified, it is not delivered.") }}</li>
+  <li><b>{{ t("No branding on your books.") }}</b> {{ t("Books you build with the free tier carry no KDP Studio footer, watermark or credit line. Your book is yours.") }}</li>
+  <li><b>{{ t("Your files are deleted after one hour.") }}</b> {{ t("Uploads are removed automatically; we do not keep your books.") }}</li>
+</ul>
+
+<h2>{{ t("Pro — our launch commitment (not live yet)") }}</h2>
+<p>{{ t("Paid plans do not exist yet. When they open, this is our commitment, stated now so it cannot change quietly later:") }}</p>
+<ul>
+  <li><b>{{ t("30-day money-back.") }}</b> {{ t("If Pro does not do what it promises in its first 30 days, you get your money back. No questions designed to wear you down, no \"account credit instead\".") }}</li>
+  <li><b>{{ t("Cancel in two clicks.") }}</b> {{ t("No emails to support, no chat with a retention agent. You stop paying the moment you cancel.") }}</li>
+  <li><b>{{ t("The price you sign up at is the price you keep.") }}</b> {{ t("No silent price rises on renewals.") }}</li>
+</ul>
+<p>{{ t("Until payments open, everything above about Pro is a promise for the future — not a mechanism that exists today. The free tier promises above are live now.") }}</p>
+
+<h2>{{ t("What a PASS means — and what it does not") }}</h2>
+<p>{{ t("A PASS here means your file matches Amazon KDP's written rules as we understand them. Amazon's own review is always the final word: they can still ask for changes, and no tool can promise otherwise. We will never tell you a book is \"guaranteed to publish\".") }}</p>
+{% endblock %}

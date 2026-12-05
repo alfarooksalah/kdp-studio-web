@@ -15,8 +15,15 @@ Modules:
   book_builder  Build a whole book: interior (title, copyright,
                   contents, how-to-play, puzzles, answer key) + a real
                   designed cover sized from the true page count.
+  niche         The honest 4-check niche routine (BSR, complaints,
+                  120 px cover test, 7 keywords + break-even ACOS).
+  epub          EPUB structure checker (zip, manifest, spine, TOC).
+  i18n          Arabic interface (v1.8): full UI translation table
+                  (English source keys, Arabic values) + session
+                  language switcher. Engine messages and puzzle
+                  content stay English.
 
 Visual references live in ~/workspace/kdp-studio/references/ with a
 CATALOG.md describing each one (style, palette, layout, lesson).
 """
-__version__ = "1.2.0"
+__version__ = "1.8.1"

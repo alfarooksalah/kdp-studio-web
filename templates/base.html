@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="{{ lang }}" dir="{{ 'rtl' if lang == 'ar' else 'ltr' }}">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -9,8 +9,15 @@
 <body>
 <header>
   <div class="wrap">
+    <div class="lang-switch">
+      {% if lang == 'ar' %}
+      <a href="?lang=en">English</a>
+      {% else %}
+      <a href="?lang=ar">العربية</a>
+      {% endif %}
+    </div>
     <a class="brand" href="{{ url_for('index') }}">🦉 PLAYFULINK <span>KDP Studio</span></a>
-    <p class="tagline">Review, fix and price your KDP book — before Amazon does.</p>
+    <p class="tagline">{{ t("Review, fix and price your KDP book — before Amazon does.") }}</p>
   </div>
 </header>
 <main class="wrap">
@@ -18,8 +25,8 @@
 </main>
 <footer>
   <div class="wrap">
-    <p>KDP Studio Web v1.2 — free plan. A PASS means the file matches KDP's written rules.
-    Amazon's own review is always the final word. Your files are deleted after one hour.</p>
+    <p>KDP Studio Web v{{ version }} — {{ t("free plan") }}. {{ t("A PASS means the file matches KDP's written rules. Amazon's own review is always the final word. Your files are deleted after one hour.") }}
+    <a href="{{ url_for('trust') }}">{{ t("Our promise") }}</a>{{ t(": no card, no auto-converting trial, every puzzle solver-verified.") }}</p>
   </div>
 </footer>
 </body>

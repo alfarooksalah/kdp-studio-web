@@ -53,3 +53,14 @@ li.fail .badge { background: #fdecea; color: var(--red); }
 .note { color: var(--muted); font-size: 14px; margin-top: 20px; }
 footer { border-top: 1px solid var(--line); padding: 18px 0 26px; color: var(--muted); font-size: 13.5px; }
 @media (max-width: 600px) { h1 { font-size: 23px; } .brand { font-size: 22px; } }
+
+/* v1.8 Arabic UI: right-to-left layout when <html dir="rtl">. */
+[dir="rtl"] body { font-family: system-ui, -apple-system, "Segoe UI", "Noto Sans Arabic", Tahoma, Roboto, sans-serif; }
+[dir="rtl"] .why ul { padding-left: 0; padding-right: 20px; }
+[dir="rtl"] .badge { margin-right: 0; margin-left: 8px; }
+[dir="rtl"] input[type=text], [dir="rtl"] input[type=number], [dir="rtl"] select, [dir="rtl"] textarea { text-align: right; }
+[dir="rtl"] .back { display: inline-block; }
+.lang-switch { float: right; margin-top: 6px; }
+.lang-switch a { color: #fff; font-weight: 700; text-decoration: none; border: 1px solid rgba(255,255,255,.6); border-radius: 8px; padding: 6px 12px; }
+.lang-switch a:hover { background: rgba(255,255,255,.12); }
+[dir="rtl"] .lang-switch { float: left; }
