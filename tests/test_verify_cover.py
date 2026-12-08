@@ -18,17 +18,26 @@ def test_exact_cover_size_passes(tmp_path):
     assert fails(verify.check_cover(pdf, 8.5, 11, pages=110)) == []
 
 
-@pytest.mark.xfail(strict=True, reason="1 pt tolerance hides a 0.75 pt spine error")
 def test_cover_slightly_too_wide_fails(tmp_path):
+    """0.75 pt too wide is a real error, not rounding, and must not pass."""
     pdf = pdfhelpers.blank(str(tmp_path / "wide.pdf"), pages=1, width=1260.59, height=HEIGHT)
     assert any("cover size" in m for m in fails(verify.check_cover(pdf, 8.5, 11, pages=110)))
 
 
-@pytest.mark.xfail(strict=True, reason="the PASS line prints the expected size, not the file's")
 def test_cover_message_reports_the_measured_width(tmp_path):
-    pdf = pdfhelpers.blank(str(tmp_path / "wide2.pdf"), pages=1, width=1260.59, height=HEIGHT)
+    """A cover inside tolerance still reports what the file measures, not
+    what it is supposed to measure."""
+    pdf = pdfhelpers.blank(str(tmp_path / "near.pdf"), pages=1, width=1259.89, height=HEIGHT)
     results = verify.check_cover(pdf, 8.5, 11, pages=110)
-    assert any("1260.6" in r["message"] for r in results)
+    assert any("1259.89" in r["message"] for r in results), [r["message"] for r in results]
+
+
+def test_cover_a_fraction_of_a_point_out_is_rounding_not_an_error(tmp_path):
+    """A correctly built wrap lands within a few hundredths of a point, so
+    rounding must still pass."""
+    pdf = pdfhelpers.blank(str(tmp_path / "rounding.pdf"), pages=1,
+                           width=round(WIDTH, 2), height=round(HEIGHT, 2))
+    assert fails(verify.check_cover(pdf, 8.5, 11, pages=110)) == []
 
 
 def test_text_across_the_spine_fold_fails(tmp_path):
