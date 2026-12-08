@@ -49,11 +49,27 @@ def test_text_across_the_spine_fold_fails(tmp_path):
     assert any("spine" in m for m in fails(verify.check_cover(pdf, 8.5, 11, pages=110)))
 
 
-@pytest.mark.xfail(strict=True, reason="images are fed into the text checks")
 def test_cover_with_no_text_layer_is_not_judged_as_text(tmp_path):
+    """A raster cover has no text layer, so the spine and safe-zone checks
+    have nothing to say about it. Its images are not text."""
     pdf = pdfhelpers.image_page(str(tmp_path / "raster.pdf"), pages=1,
                                 width=WIDTH, height=HEIGHT, dpi=100)
-    assert fails(verify.check_cover(pdf, 8.5, 11, pages=110)) == []
+    messages = [r["message"] for r in verify.check_cover(pdf, 8.5, 11, pages=110)
+                if r["level"] in ("FAIL", "WARN")]
+    assert not any("spine" in m or "safe zone" in m for m in messages), messages
+
+
+def test_cover_text_in_the_safe_zone_still_warns(tmp_path):
+    """The guard on the other side: real text near an edge must still be
+    reported."""
+    pdf = pdfhelpers.blank(str(tmp_path / "edge.pdf"), pages=1, width=WIDTH, height=HEIGHT)
+    doc = pymupdf.open(pdf)
+    doc[0].insert_text((10, 400), "EDGE", fontsize=12)
+    doc.saveIncr()
+    doc.close()
+    warns = [r["message"] for r in verify.check_cover(pdf, 8.5, 11, pages=110)
+             if r["level"] == "WARN"]
+    assert any("safe zone" in m for m in warns), warns
 
 
 @pytest.mark.xfail(strict=True, reason="barcode box must be near-white, which KDP does not require")

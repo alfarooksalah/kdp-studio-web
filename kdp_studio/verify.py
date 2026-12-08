@@ -102,6 +102,17 @@ def _content_boxes(page):
     return boxes
 
 
+def _text_boxes(page):
+    """Text spans only: (bbox, size, text). Images are not text.
+
+    The cover checks are about words: spine clearances, the safe zone, the
+    barcode area. A raster cover has no words at all, so it has nothing to
+    say to them, and a full-page background image must not be reported as
+    text crossing a fold line.
+    """
+    return [b for b in _content_boxes(page) if b[1] is not None]
+
+
 # ------------------------------------------------------------- pixel audit
 def bleed_audit(pdf_path, trim_w_in=8.5, trim_h_in=11.0, dpi=150):
     """Pixel-level bleed audit of a BLEED interior PDF.
@@ -321,7 +332,7 @@ def check_cover(pdf_path, trim_w=8.5, trim_h=11.0, pages=110,
     fold_right = fold_left + spine_pt
     clear = rules.SPINE_TEXT_CLEARANCE_IN * 72
     crossing = []
-    for bbox, _fs, txt in _content_boxes(page):
+    for bbox, _fs, txt in _text_boxes(page):
         x0, _y0, x1, _y1 = bbox
         if x0 < fold_right + clear and x1 > fold_left - clear:
             if x0 < fold_left + clear or x1 > fold_right - clear:
@@ -342,14 +353,14 @@ def check_cover(pdf_path, trim_w=8.5, trim_h=11.0, pages=110,
     pix = page.get_pixmap(dpi=72, clip=barcode_rect)
     arr = np.frombuffer(pix.samples, dtype=np.uint8)
     mean_white = arr.mean() if arr.size else 0
-    text_in_box = [t for bb, _fs, t in _content_boxes(page)
+    text_in_box = [t for bb, _fs, t in _text_boxes(page)
                    if fitz.Rect(bb).intersects(barcode_rect)]
     if mean_white < 248 or text_in_box:
         res.append(_result("FAIL", "barcode box is not clear white/empty"))
     else:
         res.append(_result("PASS", "barcode box 2x1.2\" clear white/empty"))
     # safe zone: no text within 0.25" of any outer edge
-    edge_text = [t for bb, _fs, t in _content_boxes(page)
+    edge_text = [t for bb, _fs, t in _text_boxes(page)
                  if bb[0] < 18 or bb[1] < 18
                  or bb[2] > page.rect.width - 18
                  or bb[3] > page.rect.height - 18]
