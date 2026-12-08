@@ -230,13 +230,14 @@ def check_interior(pdf_path, trim_w=8.5, trim_h=11.0, pages=None,
 
 # --------------------------------------------------------------- cover check
 def check_cover(pdf_path, trim_w=8.5, trim_h=11.0, pages=110,
-                ink="black", paper="white", spine_text=True):
+                ink="black", paper="white", spine_text=True,
+                color_mode="standard"):
     """Full cover review. Returns a list of result dicts."""
     if fitz is None:
         raise RuntimeError("PyMuPDF is required (pip install pymupdf)")
     res = []
     exp_w, exp_h, spine_pt = rules.cover_dimensions_pt(
-        trim_w, trim_h, pages, ink, paper)
+        trim_w, trim_h, pages, ink, paper, color_mode=color_mode)
     doc = fitz.open(pdf_path)
     if len(doc) != 1:
         res.append(_result("FAIL", f"cover PDF has {len(doc)} pages, "

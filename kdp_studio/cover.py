@@ -12,9 +12,11 @@ from reportlab.pdfgen import canvas as rl_canvas
 from . import rules
 
 
-def dimensions(trim_w=8.5, trim_h=11.0, pages=110, ink="black", paper="white"):
+def dimensions(trim_w=8.5, trim_h=11.0, pages=110, ink="black", paper="white",
+               color_mode="standard"):
     """(width_pt, height_pt, spine_pt, spine_in) for the full cover PDF."""
-    w, h, s = rules.cover_dimensions_pt(trim_w, trim_h, pages, ink, paper)
+    w, h, s = rules.cover_dimensions_pt(trim_w, trim_h, pages, ink, paper,
+                                        color_mode=color_mode)
     return w, h, s, s / 72.0
 
 
@@ -22,13 +24,14 @@ def build_cover_skeleton(out_pdf, trim_w=8.5, trim_h=11.0, pages=110,
                          ink="black", paper="white", title="",
                          subtitle="", author="", back_text="",
                          front_bg="#122A6E", spine_bg="#122A6E",
-                         back_bg="#F5F1E8"):
+                         back_bg="#F5F1E8", color_mode="standard"):
     """Draw a print-ready cover skeleton PDF (1 page).
 
     Safe zone (0.25\") and the barcode box are drawn as guides only on
     the back cover; the spine band is marked. Fill with real art after.
     """
-    w, h, spine_pt, _sp = dimensions(trim_w, trim_h, pages, ink, paper)
+    w, h, spine_pt, _sp = dimensions(trim_w, trim_h, pages, ink, paper,
+                                     color_mode)
     c = rl_canvas.Canvas(out_pdf, pagesize=(w, h))
     b = rules.BLEED_IN * 72
     back_w = trim_w * 72
