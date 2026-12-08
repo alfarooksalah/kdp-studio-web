@@ -50,11 +50,24 @@ def test_bleed_colour_stopping_at_the_trim_fails(tmp_path):
         verify.check_interior(pdf, 8.5, 11, pages=24, bleed=True)))
 
 
-@pytest.mark.xfail(strict=True, reason="the gutter half of the bleed audit never runs")
-def test_bleed_colour_running_through_the_gutter_fails(tmp_path):
-    pdf = pdfhelpers.solid(str(tmp_path / "gutter.pdf"), pages=24, width=621, height=810)
-    assert any("gutter" in m for m in fails(
-        verify.check_interior(pdf, 8.5, 11, pages=24, bleed=True)))
+def test_bleed_audit_names_only_the_edges_it_checks(tmp_path):
+    """A bleed page carries no bleed allowance on the inside edge, so the
+    audit looks at the three edges that have one. It must say that, instead
+    of claiming a gutter check it never runs."""
+    pdf = pdfhelpers.solid(str(tmp_path / "fullbleed.pdf"), pages=24, width=621, height=810)
+    audit = [r["message"] for r in verify.check_interior(pdf, 8.5, 11, pages=24, bleed=True)
+             if "audit" in r["message"]]
+    assert audit, "the bleed audit must report what it found"
+    assert all("gutter" not in m for m in audit), audit
+    assert any("outside" in m and "top" in m and "bottom" in m for m in audit), audit
+
+
+def test_bleed_art_reaching_the_inside_edge_is_not_a_defect(tmp_path):
+    """Full-page colour running to the inside trim edge is normal for a bleed
+    book. KDP's margin rules protect text, and the inside edge has no bleed
+    zone, so the art stops at the trim line. It is not an error."""
+    pdf = pdfhelpers.solid(str(tmp_path / "edge.pdf"), pages=24, width=621, height=810)
+    assert fails(verify.check_interior(pdf, 8.5, 11, pages=24, bleed=True)) == []
 
 
 @pytest.mark.xfail(strict=True, reason="short books raise a traceback instead of a message")

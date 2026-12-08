@@ -4,7 +4,13 @@
 and/or a cover PDF and returns a structured report. The pixel audit
 implements the lessons of the Brain Games bleed rejections (Nov 2026):
 colour must continue across the trim line into the bleed zone on every
-edge where it touches, and the gutter strip must stay white.
+edge where it touches.
+
+The inside edge is deliberately not audited. A bleed page gets its extra
+0.125" on the outside and 0.125" top and bottom only, so the inside edge
+sits at the trim line with no bleed zone behind it: full-page art simply
+stops there. KDP's margin rules protect text from the trim, and the text
+margins are checked separately.
 
 Amazon's own review is always the final word — a PASS here means the
 file matches KDP's *written* rules, not that Amazon will accept it.
@@ -72,11 +78,15 @@ def _content_boxes(page):
 
 # ------------------------------------------------------------- pixel audit
 def bleed_audit(pdf_path, trim_w_in=8.5, trim_h_in=11.0, dpi=150):
-    """Pixel-level bleed + gutter audit of a BLEED interior PDF.
+    """Pixel-level bleed audit of a BLEED interior PDF.
 
     Returns a list of (page_no, issue) — empty means every page passed.
     Rule: where colour touches a trim edge it must continue into the bleed
-    zone with the same colour; the gutter strip must be white.
+    zone with the same colour, so the trim has something to cut into.
+
+    Only the three edges that carry a bleed zone are audited: top, bottom
+    and outside. The inside edge has no bleed zone, so art reaching it is
+    normal and is not reported.
     """
     if fitz is None:
         raise RuntimeError("PyMuPDF is required (pip install pymupdf)")
@@ -100,11 +110,6 @@ def bleed_audit(pdf_path, trim_w_in=8.5, trim_h_in=11.0, dpi=150):
         y1 = y0 + trim_h_px
         nonwhite = arr.min(axis=2) < 242
 
-        # gutter strip must be white (odd: left, even: right)
-        gut = nonwhite[:, 0:x0] if odd else nonwhite[:, x1:]
-        if gut.size and gut.any():
-            issues.append((pno, f"gutter not white "
-                                f"({int(gut.sum())} coloured px)"))
         # top edge: inside row vs bleed-zone row
         for edge, inside, outside in (
                 ("top", nonwhite[y0, x0:x1], nonwhite[y0 - 1, x0:x1]),
@@ -172,9 +177,10 @@ def check_interior(pdf_path, trim_w=8.5, trim_h=11.0, pages=None,
             # Bleed art (fixed 27 Nov 2026): in a bleed book, an image that
             # touches a page edge is *meant* to bleed past the trim line —
             # it is not a margin violation. The pixel audit below checks
-            # the bleed/gutter instead (gutter must stay white). Text is
-            # always margin-checked. Without this skip, every image-only
-            # bleed interior failed the margin check on all pages.
+            # that the colour really does carry on into the bleed zone on
+            # the top, bottom and outside edges. Text is always
+            # margin-checked. Without this skip, every image-only bleed
+            # interior failed the margin check on all pages.
             if bleed and fsize is None:
                 if (x0 <= 1 or y0 <= 1 or x1 >= page.rect.width - 1
                         or y1 >= page.rect.height - 1):
@@ -217,14 +223,14 @@ def check_interior(pdf_path, trim_w=8.5, trim_h=11.0, pages=None,
         audit = bleed_audit(pdf_path, trim_w, trim_h)
         if audit:
             pages_hit = sorted(set(p for p, _ in audit))
-            res.append(_result("FAIL", f"bleed/gutter pixel audit: "
-                                       f"{len(audit)} issues on pages "
-                                       f"{pages_hit[:10]}"))
+            res.append(_result("FAIL", f"bleed audit (outside, top and "
+                                       f"bottom edges): {len(audit)} issues "
+                                       f"on pages {pages_hit[:10]}"))
             for pno, msg in audit[:6]:
                 res.append(_result("FAIL", f"  p{pno}: {msg}"))
         else:
-            res.append(_result("PASS", "bleed/gutter pixel audit: "
-                                       "0 issues on all pages"))
+            res.append(_result("PASS", "bleed audit (outside, top and "
+                                       "bottom edges): 0 issues on all pages"))
     return res
 
 
