@@ -55,13 +55,67 @@ SPINE_RATE_COLOR = {
     ("premium", "white"): 0.002347,
 }
 
-# Page-count limits (paperback unless noted)
-PAGE_LIMITS = {
-    "paperback": (24, 828),
-    "paperback_large_trim": (24, 590),   # 8.5x8.5 / 8.5x11 cap
-    "hardcover": (75, 550),
-    "color_standard": (72, 600),
+# Page-count limits, paperback. The cap is not one number: 8.5x11 black ink
+# stops at 590 pages while 7x10 allows 828, so the trim decides. Table read
+# from KDP's trim size specifications (Amazon.com, checked 8 Dec 2026).
+# Keyed by (ink, paper); color ink is printed on white paper only, and
+# standard color is a different press with its own floor of 72 pages.
+PAGE_LIMIT_DEFAULT = {
+    ("black", "white"): (24, 828),
+    ("black", "cream"): (24, 776),
+    ("black", "groundwood"): (24, 812),
+    ("color", "white"): (72, 600),        # standard color
+    ("premium", "white"): (24, 828),      # premium color
 }
+
+# Trims whose limits differ from the default row. None means KDP does not
+# offer that combination at all.
+PAGE_LIMIT_BY_TRIM = {
+    (8.25, 6.0): {
+        ("black", "white"): (24, 800),
+        ("black", "cream"): (24, 750),
+        ("black", "groundwood"): (24, 784),
+        ("color", "white"): (72, 600),
+        ("premium", "white"): (24, 800),
+    },
+    (8.25, 8.25): {
+        ("black", "white"): (24, 590),
+        ("black", "cream"): (24, 550),
+        ("black", "groundwood"): (24, 578),
+        ("color", "white"): (72, 600),
+        ("premium", "white"): (24, 590),
+    },
+    (8.5, 8.5): {
+        ("black", "white"): (24, 590),
+        ("black", "cream"): (24, 550),
+        ("black", "groundwood"): (24, 578),
+        ("color", "white"): (72, 600),
+        ("premium", "white"): (24, 590),
+    },
+    (8.5, 11.0): {
+        ("black", "white"): (24, 590),
+        ("black", "cream"): (24, 550),
+        ("black", "groundwood"): (24, 578),
+        ("color", "white"): (72, 600),
+        ("premium", "white"): (24, 590),
+    },
+    (8.27, 11.69): {                      # A4
+        ("black", "white"): (24, 780),
+        ("black", "cream"): (24, 730),
+        ("black", "groundwood"): (24, 764),
+        ("color", "white"): None,         # standard color not available
+        ("premium", "white"): (24, 590),
+    },
+}
+
+# Trims KDP lists for paperback in the US store, so a trim outside this set
+# can be reported as one KDP does not publish.
+PAGE_LIMIT_TRIMS = [
+    (5.0, 8.0), (5.06, 7.81), (5.25, 8.0), (5.5, 8.5), (6.0, 9.0),
+    (6.14, 9.21), (6.69, 9.61), (7.0, 10.0), (7.44, 9.69), (7.5, 9.25),
+    (8.0, 10.0), (8.25, 6.0), (8.25, 8.25), (8.5, 8.5), (8.5, 11.0),
+    (8.27, 11.69),
+]
 
 # KDP weekly title limits (from 21 Sep / 5 Oct 2026)
 WEEKLY_CREATE_LIMIT = 2
@@ -78,6 +132,38 @@ def gutter_for(pages, bleed=False):
         if lo <= pages <= hi:
             return gutter, (out_b if bleed else out_nb)
     raise ValueError(f"page count {pages} outside KDP paperback range 24-828")
+
+
+def page_limits(trim_w, trim_h, ink="black", paper="white",
+                color_mode="standard"):
+    """(min_pages, max_pages, note) that KDP allows for this trim and ink.
+
+    (None, None, note) means KDP does not offer that combination at all.
+    ink: 'black' or 'color'; color_mode picks the standard or premium press.
+    """
+    if ink == "color":
+        key = ("premium" if color_mode == "premium" else "color", paper)
+    else:
+        key = ("black", paper)
+    trim = (round(float(trim_w), 2), round(float(trim_h), 2))
+    label = f'{trim[0]:g}" x {trim[1]:g}" {ink} ink on {paper} paper'
+
+    if key[0] != "black" and paper != "white":
+        return None, None, f"{label}: KDP prints color interiors on white paper only"
+
+    overrides = PAGE_LIMIT_BY_TRIM.get(trim, {})
+    if key in overrides:
+        limits = overrides[key]
+        if limits is None:
+            return None, None, f"{label}: not available"
+        return limits[0], limits[1], label
+
+    limits = PAGE_LIMIT_DEFAULT.get(key)
+    if limits is None:
+        return None, None, f"{label}: not a KDP ink and paper combination"
+    if trim not in PAGE_LIMIT_TRIMS:
+        label += " (trim not in KDP's paperback table, general range)"
+    return limits[0], limits[1], label
 
 
 def spine_rate(ink, paper, color_mode="standard"):
