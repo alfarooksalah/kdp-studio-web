@@ -200,13 +200,18 @@ def check_interior(pdf_path, trim_w=8.5, trim_h=11.0, pages=None,
                                    f"for {limit_note}"))
     exp_w, exp_h = ((trim_w + rules.BLEED_IN) * 72, (trim_h + 2 * rules.BLEED_IN) * 72) \
         if bleed else (trim_w * 72, trim_h * 72)
+    tol = rules.PAGE_SIZE_TOLERANCE_PT
     bad_size = [i + 1 for i, p in enumerate(doc)
-                if abs(p.rect.width - exp_w) > 1 or abs(p.rect.height - exp_h) > 1]
+                if abs(p.rect.width - exp_w) > tol
+                or abs(p.rect.height - exp_h) > tol]
     if bad_size:
+        first = doc[bad_size[0] - 1].rect
         res.append(_result("FAIL", f"wrong page size on pages {bad_size[:8]} "
-                                   f"(expected {exp_w:.0f}x{exp_h:.0f} pt)"))
+                                   f"(first is {first.width:.2f}x"
+                                   f"{first.height:.2f} pt, expected "
+                                   f"{exp_w:.2f}x{exp_h:.2f} pt)"))
     else:
-        res.append(_result("PASS", f"all pages {exp_w:.0f}x{exp_h:.0f} pt"))
+        res.append(_result("PASS", f"all pages {exp_w:.2f}x{exp_h:.2f} pt"))
     try:
         gutter, outside = rules.gutter_for(n, bleed)
     except ValueError as exc:
