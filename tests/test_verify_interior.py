@@ -115,6 +115,20 @@ def test_bleed_audit_names_only_the_edges_it_checks(tmp_path):
     assert any("outside" in m and "top" in m and "bottom" in m for m in audit), audit
 
 
+def test_bleed_page_still_checks_text_margins(tmp_path):
+    """Art bleeding off the edge is normal on a bleed page, so the art is
+    left to the pixel audit. Text is not art: a line jammed into the gutter
+    of a full-bleed page is a KDP rejection and must still be caught."""
+    pdf = pdfhelpers.solid(str(tmp_path / "bleedtext.pdf"), pages=24, width=621, height=810)
+    doc = pymupdf.open(pdf)
+    for i in range(24):
+        doc[i].insert_text((4, 400), "text 0.05in from the edge", fontsize=12)
+    doc.saveIncr()
+    doc.close()
+    assert any("margin" in m
+               for m in fails(verify.check_interior(pdf, 8.5, 11, pages=24, bleed=True)))
+
+
 def test_bleed_art_reaching_the_inside_edge_is_not_a_defect(tmp_path):
     """Full-page colour running to the inside trim edge is normal for a bleed
     book. KDP's margin rules protect text, and the inside edge has no bleed

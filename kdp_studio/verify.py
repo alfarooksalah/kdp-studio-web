@@ -170,6 +170,23 @@ def bleed_audit(pdf_path, trim_w_in=8.5, trim_h_in=11.0, dpi=150):
     return issues
 
 
+def _margin_level(box, page_w, page_h, odd, gutter, outside):
+    """'fail', 'warn' or None for one box against KDP's margins.
+
+    The gutter is the inside edge: left on odd pages, right on even ones.
+    """
+    x0, y0, x1, y1 = box
+    inside_gap = (x0 / 72.0) if odd else ((page_w - x1) / 72.0)
+    outside_gap = ((page_w - x1) / 72.0) if odd else (x0 / 72.0)
+    top_gap, bot_gap = y0 / 72.0, (page_h - y1) / 72.0
+    worst = min(inside_gap, outside_gap, top_gap, bot_gap)
+    if inside_gap < gutter or min(outside_gap, top_gap, bot_gap) < outside:
+        return "fail"
+    if worst < 0.40:
+        return "warn"
+    return None
+
+
 # ------------------------------------------------------------ interior check
 def check_interior(pdf_path, trim_w=8.5, trim_h=11.0, pages=None,
                    bleed=False, ink="black", paper="white"):
@@ -227,34 +244,37 @@ def check_interior(pdf_path, trim_w=8.5, trim_h=11.0, pages=None,
         unembedded.update(unemb)
         for d in _image_dpis(page):
             min_dpi = min(min_dpi, d)
-        for _bbox, fsize, _txt in _content_boxes(page):
-            if fsize:
-                min_font = min(min_font, fsize)
-        # Margins are measured on the ink, not on the boxes that carry it.
-        # An image box may cover the whole page while its ink sits inside
-        # the margins, and that is a clean page (fixed 8 Dec 2026: it used
-        # to fail ten pages of a good book for this reason).
+        pw, ph = page.rect.width, page.rect.height
+        odd = (pno % 2 == 1)
+        boxes = _content_boxes(page)
+        # Text is checked on its own box, on every page. Art that bleeds off
+        # the edge is normal on a bleed page, but text in the gutter or
+        # running off the edge is a rejection whether the page bleeds or not.
+        for bbox, fsize, _txt in boxes:
+            if not fsize:
+                continue
+            if fsize < min_font:
+                min_font = fsize
+            level = _margin_level(bbox, pw, ph, odd, gutter, outside)
+            if level == "fail":
+                margin_fail.append(pno)
+            elif level == "warn":
+                margin_warn.append(pno)
+        # Art is measured on its ink, not on the box that carries it: an image
+        # box may cover the page while its ink sits inside the margins (fixed
+        # 8 Dec 2026, it used to fail ten pages of a good book).
         ink = _ink_box(page)
         if ink is None:
             continue
-        x0, y0, x1, y1 = ink
-        # In a bleed book, ink running off the top, bottom or outside edge is
-        # meant to bleed there; the pixel audit checks that it does. So a
-        # page with ink at an edge is left to the audit, and every other page
-        # is margin-checked on where its ink stops.
-        if bleed and (x0 <= 1 or y0 <= 1
-                      or x1 >= page.rect.width - 1
-                      or y1 >= page.rect.height - 1):
+        if bleed and (ink[0] <= 1 or ink[1] <= 1
+                      or ink[2] >= pw - 1 or ink[3] >= ph - 1):
+            # Ink running off the top, bottom or outside edge of a bleed page
+            # is meant to bleed there, and the pixel audit checks that it does.
             continue
-        odd = (pno % 2 == 1)
-        # inside (gutter) edge is left on odd pages, right on even pages
-        inside_gap = (x0 / 72.0) if odd else ((page.rect.width - x1) / 72.0)
-        outside_gap = ((page.rect.width - x1) / 72.0) if odd else (x0 / 72.0)
-        top_gap, bot_gap = y0 / 72.0, (page.rect.height - y1) / 72.0
-        worst = min(inside_gap, outside_gap, top_gap, bot_gap)
-        if inside_gap < gutter or min(outside_gap, top_gap, bot_gap) < outside:
+        level = _margin_level(ink, pw, ph, odd, gutter, outside)
+        if level == "fail":
             margin_fail.append(pno)
-        elif worst < 0.40:
+        elif level == "warn":
             margin_warn.append(pno)
     if min_font < rules.MIN_FONT_PT:
         res.append(_result("FAIL", f"smallest font is {min_font:.1f} pt, "
