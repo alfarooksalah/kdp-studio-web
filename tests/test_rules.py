@@ -1,0 +1,75 @@
+"""The numbers the tool reports. No PDFs, so these are the fastest tests."""
+import pytest
+
+from kdp_studio import rules
+
+
+def test_black_large_trim_flat_band():
+    cost, _note = rules.printing_cost_usd(110, ink="black", trim_w=8.5)
+    assert cost == 2.84
+
+
+def test_black_large_trim_above_the_flat_band():
+    assert rules.printing_cost_usd(200, "black", 8.5)[0] == pytest.approx(4.40)
+
+
+def test_black_regular_trim():
+    assert rules.printing_cost_usd(200, "black", 6.0)[0] == pytest.approx(3.40)
+
+
+def test_standard_colour_large_trim():
+    assert rules.printing_cost_usd(100, "color", 8.5)[0] == pytest.approx(5.02)
+
+
+@pytest.mark.xfail(strict=True, reason="colour cost uses the large-trim rate for every trim")
+def test_standard_colour_regular_trim():
+    assert rules.printing_cost_usd(100, "color", 6.0)[0] == pytest.approx(3.55)
+
+
+def test_spine_black_white_paper():
+    assert rules.spine_width_in(110, "black", "white") == pytest.approx(0.24772)
+
+
+def test_spine_standard_colour():
+    assert rules.spine_width_in(110, "color", "white", "standard") == pytest.approx(0.24772)
+
+
+def test_spine_premium_colour():
+    assert rules.spine_width_in(110, "color", "white", "premium") == pytest.approx(0.25817)
+
+
+def test_colour_on_cream_is_refused_with_a_sentence():
+    with pytest.raises(ValueError) as err:
+        rules.spine_width_in(110, "color", "cream")
+    assert "white paper only" in str(err.value)
+
+
+def test_cover_dimensions_for_book_one():
+    width, height, _spine = rules.cover_dimensions_pt(8.5, 11, 110, "black", "white")
+    assert round(width, 2) == 1259.84
+    assert round(height, 2) == 810.00
+
+
+def test_bleed_page_size():
+    assert rules.bleed_page_size_pt(8.5, 11) == (621.0, 810.0)
+
+
+def test_title_and_subtitle_under_200_chars():
+    results = rules.check_metadata("t" * 100, "s" * 99)
+    assert not any(level == "FAIL" for level, _ in results)
+
+
+def test_title_and_subtitle_at_200_chars_fails():
+    results = rules.check_metadata("t" * 100, "s" * 100)
+    assert any(level == "FAIL" for level, _ in results)
+
+
+def test_description_with_a_url_fails():
+    results = rules.check_metadata("title", "", "visit www.example.com")
+    assert any(level == "FAIL" for level, _ in results)
+
+
+@pytest.mark.xfail(strict=True, reason="metadata ignores KDP's banned-content rules")
+def test_description_with_a_testimonial_fails():
+    results = rules.check_metadata("title", "", 'Bestselling. "My kids loved it!" - a parent.')
+    assert any(level == "FAIL" for level, _ in results)
