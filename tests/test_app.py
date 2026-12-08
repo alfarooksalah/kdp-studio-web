@@ -156,3 +156,24 @@ def test_cover_review_is_silent_about_assumptions_when_given_the_count(client, t
     body = resp.get_data(as_text=True)
     assert resp.status_code == 200
     assert "assumed" not in body
+
+
+def test_bleed_interior_ticked_on_a_normal_pdf_gets_a_sentence(client, tmp_path):
+    """The exact complaint: ticking "bleed interior" on an ordinary PDF used
+    to show the person "index 1668 is out of bounds for axis 0 with size
+    1650". It has to say what is wrong with the file instead."""
+    import io
+
+    import pdfhelpers
+
+    pdf = pdfhelpers.blank(str(tmp_path / "plain.pdf"), pages=24,
+                           width=612, height=792)
+    with open(pdf, "rb") as fh:
+        data = {"interior": (io.BytesIO(fh.read()), "book.pdf"),
+                "trim": "8.5x11", "pages": "24", "ink": "black",
+                "paper": "white", "bleed": "on"}
+    resp = client.post("/check-interior", data=data, content_type="multipart/form-data")
+    body = resp.get_data(as_text=True)
+    assert resp.status_code == 200
+    assert "no bleed zone" in body
+    assert "out of bounds" not in body
