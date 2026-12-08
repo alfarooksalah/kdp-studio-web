@@ -93,3 +93,43 @@ def test_barcode_area_may_be_tinted(tmp_path):
     doc.saveIncr()
     doc.close()
     assert fails(verify.check_cover(pdf, 8.5, 11, pages=110)) == []
+
+
+def test_clean_cover_for_a_short_book_passes(tmp_path):
+    """A 60-page book has a thin spine and no words on it. Nothing about that
+    cover is wrong, so nothing may FAIL."""
+    width, height, _spine = rules.cover_dimensions_pt(8.5, 11, 60, "black", "white")
+    pdf = pdfhelpers.blank(str(tmp_path / "short.pdf"), pages=1,
+                           width=width, height=height)
+    assert fails(verify.check_cover(pdf, 8.5, 11, pages=60)) == []
+
+
+def test_spine_text_on_a_short_book_is_reported(tmp_path):
+    """Spine text is detected, not assumed: when it is really there on a
+    60-page book, KDP rejects it and so do we."""
+    width, height, spine = rules.cover_dimensions_pt(8.5, 11, 60, "black", "white")
+    pdf = pdfhelpers.blank(str(tmp_path / "short-spine-text.pdf"), pages=1,
+                           width=width, height=height)
+    fold_left = rules.BLEED_IN * 72 + 8.5 * 72
+    doc = pymupdf.open(pdf)
+    doc[0].insert_text((fold_left + 1, 400), "A", fontsize=6)
+    doc.saveIncr()
+    doc.close()
+    assert any("spine text" in m
+               for m in fails(verify.check_cover(pdf, 8.5, 11, pages=60)))
+
+
+def test_spine_text_that_fits_the_spine_passes(tmp_path):
+    """The other direction: above 79 pages spine text is allowed, so a cover
+    carrying it must not be failed for it."""
+    width, height, spine = rules.cover_dimensions_pt(8.5, 11, 110, "black", "white")
+    pdf = pdfhelpers.blank(str(tmp_path / "long-spine-text.pdf"), pages=1,
+                           width=width, height=height)
+    fold_left = rules.BLEED_IN * 72 + 8.5 * 72
+    doc = pymupdf.open(pdf)
+    doc[0].insert_text((fold_left + 5, 400), "A", fontsize=7)
+    doc.saveIncr()
+    doc.close()
+    results = verify.check_cover(pdf, 8.5, 11, pages=110)
+    assert fails(results) == [], fails(results)
+    assert any("spine text" in r["message"] for r in results),         [r["message"] for r in results]

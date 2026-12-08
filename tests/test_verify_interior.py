@@ -34,14 +34,20 @@ def test_wrong_page_size_fails(tmp_path):
     assert any("wrong page size" in m for m in fails(verify.check_interior(pdf, 8.5, 11, pages=24)))
 
 
-def test_font_below_seven_points_fails(tmp_path):
+def test_font_below_seven_points_warns_not_fails(tmp_path):
     pdf = pdfhelpers.with_text(str(tmp_path / "tiny.pdf"), pages=24, size=5)
-    assert any("smallest font" in m for m in fails(verify.check_interior(pdf, 8.5, 11, pages=24)))
+    results = verify.check_interior(pdf, 8.5, 11, pages=24)
+    assert not any("smallest font" in m for m in fails(results)), fails(results)
+    warns = [r["message"] for r in results if r["level"] == "WARN"]
+    assert any("smallest font" in m and " pt" in m for m in warns), warns
 
 
-def test_low_dpi_image_fails(tmp_path):
+def test_low_dpi_image_warns_not_fails(tmp_path):
     pdf = pdfhelpers.image_page(str(tmp_path / "lowdpi.pdf"), pages=24, dpi=150)
-    assert any("DPI" in m for m in fails(verify.check_interior(pdf, 8.5, 11, pages=24)))
+    results = verify.check_interior(pdf, 8.5, 11, pages=24)
+    assert not any("DPI" in m for m in fails(results)), fails(results)
+    warns = [r["message"] for r in results if r["level"] == "WARN"]
+    assert any("150" in m and "DPI" in m for m in warns), warns
 
 
 def test_full_page_image_with_white_margins_passes(tmp_path):
@@ -141,3 +147,14 @@ def test_short_book_gives_a_clean_message(tmp_path):
     pdf = pdfhelpers.blank(str(tmp_path / "short.pdf"), pages=20)
     messages = fails(verify.check_interior(pdf, 8.5, 11, pages=20))
     assert any("24" in m for m in messages)
+
+
+def test_warnings_leave_the_verdict_ready(tmp_path):
+    """Warnings are advice, not a rejection: a file whose only problems are
+    warnings must still read READY, and say how many warnings it has."""
+    pdf = pdfhelpers.image_page(str(tmp_path / "soft.pdf"), pages=24, dpi=150,
+                                white_border_in=0.5)
+    results = verify.check_interior(pdf, 8.5, 11, pages=24)
+    text = verify.format_report("Interior", results)
+    assert "NOT READY" not in text, text
+    assert "READY with" in text and "warning" in text, text

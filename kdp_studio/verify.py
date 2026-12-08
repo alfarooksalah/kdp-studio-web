@@ -277,13 +277,20 @@ def check_interior(pdf_path, trim_w=8.5, trim_h=11.0, pages=None,
         elif level == "warn":
             margin_warn.append(pno)
     if min_font < rules.MIN_FONT_PT:
-        res.append(_result("FAIL", f"smallest font is {min_font:.1f} pt, "
-                                   f"minimum {rules.MIN_FONT_PT} pt"))
+        # KDP publishes no minimum font size, so a small font is a reading
+        # risk, not a rule broken. Report the number and let it through.
+        res.append(_result("WARN", f"smallest font is {min_font:.1f} pt, "
+                                   f"below the {rules.MIN_FONT_PT:.0f} pt we "
+                                   "recommend for print"))
     else:
         res.append(_result("PASS", f"smallest font {min_font:.1f} pt"))
     if min_dpi < rules.MIN_DPI:
-        res.append(_result("FAIL", f"lowest effective image DPI is "
-                                   f"{min_dpi:.0f}, minimum {rules.MIN_DPI}"))
+        # KDP says "we recommend at least 300 DPI", so a soft image is a
+        # warning about how it will print, not a rejection.
+        res.append(_result("WARN", f"lowest effective image DPI is "
+                                   f"{min_dpi:.0f}, below the {rules.MIN_DPI} "
+                                   "DPI KDP recommends; images may look soft "
+                                   "in print"))
     elif min_dpi < 9999:
         res.append(_result("PASS", f"lowest effective image DPI {min_dpi:.0f}"))
     if unembedded:
@@ -317,8 +324,7 @@ def check_interior(pdf_path, trim_w=8.5, trim_h=11.0, pages=None,
 
 # --------------------------------------------------------------- cover check
 def check_cover(pdf_path, trim_w=8.5, trim_h=11.0, pages=110,
-                ink="black", paper="white", spine_text=True,
-                color_mode="standard"):
+                ink="black", paper="white", color_mode="standard"):
     """Full cover review. Returns a list of result dicts."""
     if fitz is None:
         raise RuntimeError("PyMuPDF is required (pip install pymupdf)")
@@ -347,15 +353,29 @@ def check_cover(pdf_path, trim_w=8.5, trim_h=11.0, pages=110,
                                    f"{page.rect.height:.2f} pt, expected "
                                    f"{exp_w:.2f}x{exp_h:.2f} pt, spine "
                                    f"{spine_pt/72:.4f}\""))
-    if pages < rules.SPINE_TEXT_MIN_PAGES and spine_text:
-        res.append(_result("FAIL", f"spine text on a {pages}-page book — "
-                                   "KDP allows spine text only above "
-                                   f"{rules.SPINE_TEXT_MIN_PAGES - 1} pages"))
     # spine fold lines (points from the left edge of the cover)
     b = rules.BLEED_IN * 72
     fold_left = b + trim_w * 72
     fold_right = fold_left + spine_pt
     clear = rules.SPINE_TEXT_CLEARANCE_IN * 72
+    # Spine text is detected on the page, never assumed. Plenty of covers
+    # carry no words on the spine at all, so a clean cover must pass.
+    spine_words = [t for bb, _fs, t in _text_boxes(page)
+                   if fold_left <= (bb[0] + bb[2]) / 2 <= fold_right]
+    if pages < rules.SPINE_TEXT_MIN_PAGES:
+        if spine_words:
+            res.append(_result("FAIL", f"spine text on a {pages}-page book — "
+                                       "KDP allows spine text only above "
+                                       f"{rules.SPINE_TEXT_MIN_PAGES - 1} "
+                                       f"pages, found: {spine_words[:3]}"))
+        else:
+            res.append(_result("PASS", f"no spine text, correct for a "
+                                       f"{pages}-page book"))
+    elif spine_words:
+        res.append(_result("PASS", f"spine text found on a {pages}-page book, "
+                                   "which KDP allows"))
+    else:
+        res.append(_result("PASS", "no spine text on the spine"))
     crossing = []
     for bbox, _fs, txt in _text_boxes(page):
         x0, _y0, x1, _y1 = bbox
@@ -403,8 +423,15 @@ def check_cover(pdf_path, trim_w=8.5, trim_h=11.0, pages=110,
 def format_report(title, results):
     fails = sum(1 for r in results if r["level"] == "FAIL")
     warns = sum(1 for r in results if r["level"] == "WARN")
+    if fails:
+        verdict = "NOT READY"
+    elif warns:
+        verdict = (f"READY with {warns} warning{'s' if warns != 1 else ''} "
+                   "(pending Amazon review)")
+    else:
+        verdict = "READY (pending Amazon review)"
     lines = [f"== {title} ==", f"FAIL: {fails}   WARN: {warns}",
-             f"Verdict: {'NOT READY' if fails else 'READY (pending Amazon review)'}", ""]
+             f"Verdict: {verdict}", ""]
     for r in results:
         lines.append(f"[{r['level']}] {r['message']}")
     lines.append("")
