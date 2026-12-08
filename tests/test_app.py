@@ -33,6 +33,12 @@ def test_royalty_form_reports_the_fixed_numbers(client):
     assert "$2.84" in body and "$3.15" in body
 
 
+def test_royalty_route_uses_the_regular_trim_colour_rate(client):
+    body = client.post("/royalty", data={"price": "14.99", "pages": "100",
+                                         "ink": "color", "trim": "6x9"}).get_data(as_text=True)
+    assert "$3.55" in body and "$5.44" in body
+
+
 def test_cover_calc_reports_standard_colour_by_default(client):
     body = client.post("/cover-calc", data={"trim": "8.5x11", "pages": "110",
                                             "ink": "color", "paper": "white"}).get_data(as_text=True)

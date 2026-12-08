@@ -230,16 +230,23 @@ def bleed_page_size_pt(trim_w, trim_h):
 #   black ink, large trim, 24-110 pages:  flat $2.84, no per-page charge
 #   black ink, large trim, 111+ pages:    $1.00 + $0.017/page
 #   black ink, regular trim:              $1.00 + $0.012/page
+#   standard color, regular trim:         $1.00 + $0.0255/page
 #   standard color, large trim:           $1.00 + $0.0402/page
+# A large trim is wider than 6.12" or taller than 9". Colour is a different
+# press with its own rate per trim, so a 6x9 colour book must not be priced
+# at the 8.5x11 rate.
 # Anchors verified against real royalty math:
 #   B/W 8.5x11 110pp = $2.84  (royalty $3.15 at $9.99)
 #   Standard color 8.5x11 110pp = $5.42 (royalty $3.57 at $14.99)
 def printing_cost_usd(pages, ink="black", trim_w=8.5):
     """US printing cost, Amazon.com. Returns (cost, note)."""
+    large = trim_w > 6.12
     if ink == "color":
-        # Standard color, large trim: $1.00 + $0.0402/page.
-        return 1.00 + 0.0402 * pages, "standard color, large trim (verified)"
-    if trim_w > 6.12:
+        # Standard color: $1.00 fixed, then the per-page rate for the trim.
+        rate = 0.0402 if large else 0.0255
+        where = "large trim" if large else "regular trim"
+        return 1.00 + rate * pages, f"standard color, {where} (verified)"
+    if large:
         if pages <= 110:
             return 2.84, "black ink, large trim, 24-110 pages: flat rate"
         return 1.00 + 0.017 * pages, "black ink, large trim, 111+ pages"

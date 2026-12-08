@@ -21,8 +21,20 @@ def test_standard_colour_large_trim():
     assert rules.printing_cost_usd(100, "color", 8.5)[0] == pytest.approx(5.02)
 
 
-@pytest.mark.xfail(strict=True, reason="colour cost uses the large-trim rate for every trim")
 def test_standard_colour_regular_trim():
+    """6x9 is a regular trim: 1.00 + 0.0255/page, not the large-trim rate."""
+    assert rules.printing_cost_usd(100, "color", 6.0)[0] == pytest.approx(3.55)
+
+
+def test_standard_colour_regular_trim_royalty():
+    royalty, cost, _note = rules.print_royalty_usd(14.99, 100, "color", 6.0)
+    assert cost == pytest.approx(3.55)
+    assert royalty == pytest.approx(5.44)
+
+
+def test_standard_colour_trim_boundary():
+    """6.14x9.21 is over the 6.12 inch line, so it pays the large-trim rate."""
+    assert rules.printing_cost_usd(100, "color", 6.14)[0] == pytest.approx(5.02)
     assert rules.printing_cost_usd(100, "color", 6.0)[0] == pytest.approx(3.55)
 
 
