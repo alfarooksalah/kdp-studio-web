@@ -277,13 +277,20 @@ def check_interior(pdf_path, trim_w=8.5, trim_h=11.0, pages=None,
         elif level == "warn":
             margin_warn.append(pno)
     if min_font < rules.MIN_FONT_PT:
-        res.append(_result("FAIL", f"smallest font is {min_font:.1f} pt, "
-                                   f"minimum {rules.MIN_FONT_PT} pt"))
+        # KDP publishes no minimum font size, so a small font is a reading
+        # risk, not a rule broken. Report the number and let it through.
+        res.append(_result("WARN", f"smallest font is {min_font:.1f} pt, "
+                                   f"below the {rules.MIN_FONT_PT:.0f} pt we "
+                                   "recommend for print"))
     else:
         res.append(_result("PASS", f"smallest font {min_font:.1f} pt"))
     if min_dpi < rules.MIN_DPI:
-        res.append(_result("FAIL", f"lowest effective image DPI is "
-                                   f"{min_dpi:.0f}, minimum {rules.MIN_DPI}"))
+        # KDP says "we recommend at least 300 DPI", so a soft image is a
+        # warning about how it will print, not a rejection.
+        res.append(_result("WARN", f"lowest effective image DPI is "
+                                   f"{min_dpi:.0f}, below the {rules.MIN_DPI} "
+                                   "DPI KDP recommends; images may look soft "
+                                   "in print"))
     elif min_dpi < 9999:
         res.append(_result("PASS", f"lowest effective image DPI {min_dpi:.0f}"))
     if unembedded:
@@ -416,8 +423,15 @@ def check_cover(pdf_path, trim_w=8.5, trim_h=11.0, pages=110,
 def format_report(title, results):
     fails = sum(1 for r in results if r["level"] == "FAIL")
     warns = sum(1 for r in results if r["level"] == "WARN")
+    if fails:
+        verdict = "NOT READY"
+    elif warns:
+        verdict = (f"READY with {warns} warning{'s' if warns != 1 else ''} "
+                   "(pending Amazon review)")
+    else:
+        verdict = "READY (pending Amazon review)"
     lines = [f"== {title} ==", f"FAIL: {fails}   WARN: {warns}",
-             f"Verdict: {'NOT READY' if fails else 'READY (pending Amazon review)'}", ""]
+             f"Verdict: {verdict}", ""]
     for r in results:
         lines.append(f"[{r['level']}] {r['message']}")
     lines.append("")
