@@ -40,6 +40,18 @@ def test_cover_a_fraction_of_a_point_out_is_rounding_not_an_error(tmp_path):
     assert fails(verify.check_cover(pdf, 8.5, 11, pages=110)) == []
 
 
+def test_text_in_the_barcode_area_fails(tmp_path):
+    """The one thing that does matter there: words printed where the barcode
+    goes."""
+    pdf = pdfhelpers.blank(str(tmp_path / "barcode-text.pdf"), pages=1,
+                           width=WIDTH, height=HEIGHT)
+    doc = pymupdf.open(pdf)
+    doc[0].insert_text((470, 740), "ISBN", fontsize=12)
+    doc.saveIncr()
+    doc.close()
+    assert any("barcode" in m for m in fails(verify.check_cover(pdf, 8.5, 11, pages=110)))
+
+
 def test_text_across_the_spine_fold_fails(tmp_path):
     pdf = pdfhelpers.blank(str(tmp_path / "fold.pdf"), pages=1, width=WIDTH, height=HEIGHT)
     doc = pymupdf.open(pdf)
@@ -72,8 +84,9 @@ def test_cover_text_in_the_safe_zone_still_warns(tmp_path):
     assert any("safe zone" in m for m in warns), warns
 
 
-@pytest.mark.xfail(strict=True, reason="barcode box must be near-white, which KDP does not require")
 def test_barcode_area_may_be_tinted(tmp_path):
+    """KDP prints its own barcode over that area and asks only that it be
+    clear of text and art, not that it be white."""
     pdf = pdfhelpers.blank(str(tmp_path / "cream.pdf"), pages=1, width=WIDTH, height=HEIGHT)
     doc = pymupdf.open(pdf)
     doc[0].draw_rect(pymupdf.Rect(0, 0, WIDTH, HEIGHT), color=None, fill=(0.96, 0.95, 0.91))
