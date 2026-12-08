@@ -30,11 +30,29 @@ def test_low_dpi_image_fails(tmp_path):
     assert any("DPI" in m for m in fails(verify.check_interior(pdf, 8.5, 11, pages=24)))
 
 
-@pytest.mark.xfail(strict=True, reason="margin check measures the image box, not the ink")
 def test_full_page_image_with_white_margins_passes(tmp_path):
+    """An image box may cover the page while its ink sits well inside the
+    margins. Margins are about ink, so this is a clean book."""
     pdf = pdfhelpers.image_page(str(tmp_path / "border.pdf"), pages=24,
                                 dpi=300, white_border_in=0.5)
     assert fails(verify.check_interior(pdf, 8.5, 11, pages=24)) == []
+
+
+def test_image_ink_running_to_the_edge_fails_the_margin(tmp_path):
+    """The other side of the same rule: ink at the page edge in a book with
+    no bleed has no margin at all and must still fail."""
+    pdf = pdfhelpers.image_page(str(tmp_path / "edge.pdf"), pages=24,
+                                dpi=300, white_border_in=0.0)
+    assert any("margin" in m for m in fails(verify.check_interior(pdf, 8.5, 11, pages=24)))
+
+
+def test_text_outside_the_margin_still_fails(tmp_path):
+    pdf = pdfhelpers.blank(str(tmp_path / "tight.pdf"), pages=24)
+    doc = pymupdf.open(pdf)
+    doc[0].insert_text((10, 300), "too close to the edge", fontsize=12)
+    doc.saveIncr()
+    doc.close()
+    assert any("margin" in m for m in fails(verify.check_interior(pdf, 8.5, 11, pages=24)))
 
 
 def test_page_count_over_the_8_5x11_cap_fails(tmp_path):
