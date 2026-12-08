@@ -1,3 +1,5 @@
+import re
+
 """KDP Studio — rules engine.
 
 Every rule here comes from the Amazon KDP Help study completed 20 Nov 2026
@@ -268,6 +270,50 @@ def ebook_royalty_usd(price, delivery_mb=0.0):
 
 
 # ---------------------------------------------------------------- metadata
+# Content rules for metadata, from KDP's Metadata Guidelines (checked
+# 8 Dec 2026). A description may not carry reviews, quotes or testimonials,
+# requests for reviews, promotions, prices, availability or ordering
+# information, contact details or emojis. A title or keyword may not call a
+# book bestselling, free or on sale. These are the ones a script can see.
+_EMOJI = re.compile("[\U0001F300-\U0001FAFF\u2600-\u27BF\u2B00-\u2BFF\uFE0F]")
+_TESTIMONIAL = re.compile(r'["\u201c][^"\u201d]{4,}["\u201d]\s*[-\u2013\u2014]\s*\w')
+_REVIEW_REQUEST = re.compile(
+    r"\b(leave|write|post|add|share)\s+(a|an|your)\s+review\b"
+    r"|\breviews?\s+welcome\b|\bplease\s+review\b", re.I)
+_PROMO = re.compile(
+    r"(?<![\w-])(free|on sale|sale price|discount|coupon|% off|\d+%\s*off"
+    r"|buy now|order now|available now)(?![\w-])", re.I)
+_PRICE = re.compile(r"\$\s?\d|\bprice[sd]?\b", re.I)
+_EMAIL = re.compile(r"[\w.+-]+@[\w-]+\.[\w.]{2,}")
+_PHONE = re.compile(r"\+\d{8,15}\b|\(\d{3}\)\s*\d{3}[-.\s]?\d{4}"
+                    r"|\b\d{3}[-.]\d{3}[-.]\d{4}\b")
+_RANK = re.compile(r"\b(best\s?-?sell(er|ing)|#1|number one|no\.\s?1)\b", re.I)
+
+_DESCRIPTION_RULES = [
+    (_TESTIMONIAL, "has a review quote or testimonial"),
+    (_REVIEW_REQUEST, "asks for a review"),
+    (_EMOJI, "contains an emoji"),
+    (_PROMO, "refers to a promotion"),
+    (_PRICE, "mentions a price"),
+    (_EMAIL, "contains an email address"),
+    (_PHONE, "contains a phone number"),
+]
+_TITLE_RULES = [
+    (_RANK, "claims a sales rank"),
+    (_PROMO, "refers to a promotion"),
+    (_EMOJI, "contains an emoji"),
+]
+
+
+def _content_rules(text, where, ruleset):
+    out = []
+    for pattern, label in ruleset:
+        hit = pattern.search(text or "")
+        if hit:
+            out.append(("FAIL", f"{where} {label}: {hit.group(0)[:40]!r}"))
+    return out
+
+
 def check_metadata(title, subtitle="", description="", keywords=(),
                    categories=()):
     """Check KDP metadata limits. Returns a list of (level, message)."""
@@ -301,6 +347,13 @@ def check_metadata(title, subtitle="", description="", keywords=(),
     else:
         out.append(("PASS", f"{len(categories)} categories "
                             f"(max {MAX_CATEGORIES})"))
+    out.extend(_content_rules(title + " " + subtitle, "title", _TITLE_RULES))
+    out.extend(_content_rules(description, "description", _DESCRIPTION_RULES))
+    for kw in keywords:
+        out.extend(_content_rules(kw, "keyword", _TITLE_RULES))
+    if not any(level == "FAIL" for level, _ in out):
+        out.append(("PASS", "no reviews, prices, promotions, contact details "
+                            "or emojis where KDP forbids them"))
     return out
 
 

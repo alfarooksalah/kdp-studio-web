@@ -81,7 +81,41 @@ def test_description_with_a_url_fails():
     assert any(level == "FAIL" for level, _ in results)
 
 
-@pytest.mark.xfail(strict=True, reason="metadata ignores KDP's banned-content rules")
 def test_description_with_a_testimonial_fails():
-    results = rules.check_metadata("title", "", 'Bestselling. "My kids loved it!" - a parent.')
+    results = rules.check_metadata("title", "", '"My kids loved it!" - a happy parent')
+    assert any(level == "FAIL" and "testimonial" in msg for level, msg in results)
+
+
+def test_description_asking_for_reviews_fails():
+    results = rules.check_metadata("title", "", "A lovely book. Please leave a review.")
+    assert any(level == "FAIL" and "review" in msg for level, msg in results)
+
+
+def test_description_with_an_emoji_fails():
+    results = rules.check_metadata("title", "", "30 days of fun \U0001F31F for the family")
+    assert any(level == "FAIL" and "emoji" in msg for level, msg in results)
+
+
+def test_description_with_an_email_fails():
+    results = rules.check_metadata("title", "", "Write to us at hello@example.com")
     assert any(level == "FAIL" for level, _ in results)
+
+
+def test_description_with_a_price_fails():
+    results = rules.check_metadata("title", "", "The whole series for only $9.99")
+    assert any(level == "FAIL" and "price" in msg for level, msg in results)
+
+
+def test_title_calling_itself_bestselling_fails():
+    results = rules.check_metadata("The Bestselling Ramadan Book", "")
+    assert any(level == "FAIL" for level, _ in results)
+
+
+def test_plain_description_passes_the_content_rules():
+    """A normal blurb must stay clean, including words that only look like
+    triggers: freedom, freely chosen, activity."""
+    plain = ("Thirty nights of stories, crafts and reflection for children. "
+             "Each day opens with a short scene, a question to talk about, "
+             "and a page to colour. Freedom to read them in any order.")
+    results = rules.check_metadata("A Ramadan Book", "", plain)
+    assert not any(level == "FAIL" for level, _ in results), results
