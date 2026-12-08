@@ -96,8 +96,10 @@ Read these before letting anyone else use the deployed copy.
   it destroys text and line art. It is also the slowest path in the app.
 - **Color printing cost still uses the large-trim rate** for every trim
   size, so a standard-color 6x9 book is priced too high.
-- **No tests and no CI.** Nothing runs on a pull request. Every change is
-  checked by hand.
+- **The tests live in `tests/`** and run with `python -m pytest` (see
+  `requirements-dev.txt`). No workflow runs them automatically yet; until one
+  does, run the suite by hand before merging. Some tests are marked `xfail`,
+  and each of those is a known defect waiting for its fix.
 
 ## What is not done
 
