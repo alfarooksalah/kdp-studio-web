@@ -317,8 +317,7 @@ def check_interior(pdf_path, trim_w=8.5, trim_h=11.0, pages=None,
 
 # --------------------------------------------------------------- cover check
 def check_cover(pdf_path, trim_w=8.5, trim_h=11.0, pages=110,
-                ink="black", paper="white", spine_text=True,
-                color_mode="standard"):
+                ink="black", paper="white", color_mode="standard"):
     """Full cover review. Returns a list of result dicts."""
     if fitz is None:
         raise RuntimeError("PyMuPDF is required (pip install pymupdf)")
@@ -347,15 +346,29 @@ def check_cover(pdf_path, trim_w=8.5, trim_h=11.0, pages=110,
                                    f"{page.rect.height:.2f} pt, expected "
                                    f"{exp_w:.2f}x{exp_h:.2f} pt, spine "
                                    f"{spine_pt/72:.4f}\""))
-    if pages < rules.SPINE_TEXT_MIN_PAGES and spine_text:
-        res.append(_result("FAIL", f"spine text on a {pages}-page book — "
-                                   "KDP allows spine text only above "
-                                   f"{rules.SPINE_TEXT_MIN_PAGES - 1} pages"))
     # spine fold lines (points from the left edge of the cover)
     b = rules.BLEED_IN * 72
     fold_left = b + trim_w * 72
     fold_right = fold_left + spine_pt
     clear = rules.SPINE_TEXT_CLEARANCE_IN * 72
+    # Spine text is detected on the page, never assumed. Plenty of covers
+    # carry no words on the spine at all, so a clean cover must pass.
+    spine_words = [t for bb, _fs, t in _text_boxes(page)
+                   if fold_left <= (bb[0] + bb[2]) / 2 <= fold_right]
+    if pages < rules.SPINE_TEXT_MIN_PAGES:
+        if spine_words:
+            res.append(_result("FAIL", f"spine text on a {pages}-page book — "
+                                       "KDP allows spine text only above "
+                                       f"{rules.SPINE_TEXT_MIN_PAGES - 1} "
+                                       f"pages, found: {spine_words[:3]}"))
+        else:
+            res.append(_result("PASS", f"no spine text, correct for a "
+                                       f"{pages}-page book"))
+    elif spine_words:
+        res.append(_result("PASS", f"spine text found on a {pages}-page book, "
+                                   "which KDP allows"))
+    else:
+        res.append(_result("PASS", "no spine text on the spine"))
     crossing = []
     for bbox, _fs, txt in _text_boxes(page):
         x0, _y0, x1, _y1 = bbox
