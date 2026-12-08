@@ -1,13 +1,18 @@
 # Render Blueprint — one-click deploy of KDP Studio Web on the free plan.
 # In Render: New → Blueprint → connect the GitHub repo containing this file.
+# Field names follow Render's current Blueprint spec (checked 8 Dec 2026):
+# `runtime` is the key Render reads now; the old `env` key is rejected.
 # Free-plan notes: the service sleeps after 15 min idle (first request is
 # slow, ~50 s), and very large bleed fixes can hit the proxy timeout —
 # keep uploads modest at first.
 services:
   - type: web
     name: kdp-studio
-    env: python
+    runtime: python
     plan: free
     buildCommand: pip install -r requirements.txt
-    startCommand: gunicorn app:app --bind 0.0.0.0:$PORT --timeout 300 --workers 2
+    # One worker, four threads. PyMuPDF holds a whole book in memory, and two
+    # workers on a small instance can be killed for RAM during a 110-page
+    # review. Raise --workers only after checking the instance size.
+    startCommand: gunicorn app:app --bind 0.0.0.0:$PORT --timeout 300 --workers 1 --threads 4
     healthCheckPath: /

@@ -27,7 +27,10 @@ from kdp_studio import cover as cover_mod
 from kdp_studio import fix, rules, verify
 
 app = Flask(__name__)
-app.config["MAX_CONTENT_LENGTH"] = 200 * 1024 * 1024  # 200 MB uploads
+# Upload cap. 200 MB locally; on a free host set KDP_MAX_UPLOAD_MB lower
+# (40 is a safe start) so one upload cannot fill the disk quota.
+MAX_UPLOAD_MB = int(os.environ.get("KDP_MAX_UPLOAD_MB", "200"))
+app.config["MAX_CONTENT_LENGTH"] = MAX_UPLOAD_MB * 1024 * 1024
 
 BASE = os.path.dirname(os.path.abspath(__file__))
 JOBS_DIR = os.path.join(BASE, "jobs")
