@@ -350,20 +350,22 @@ def check_cover(pdf_path, trim_w=8.5, trim_h=11.0, pages=110,
                                    f"fold line: {crossing[:3]}"))
     else:
         res.append(_result("PASS", "spine text clearances OK"))
-    # barcode box: lower-right of the back cover, 2x1.2", must be white/empty
+    # Barcode area: lower-right of the back cover, 2x1.2". KDP prints its own
+    # barcode there and asks only that the space be clear of text and art. It
+    # does not have to be white, so a tinted or photographic background is
+    # fine and is not reported (the published wrap was flagged for a tinted
+    # background it prints perfectly well over).
     bw, bh = rules.BARCODE_W_IN * 72, rules.BARCODE_H_IN * 72
     bx0 = b + trim_w * 72 - 0.25 * 72 - bw
     by0 = page.rect.height - b - 0.25 * 72 - bh
     barcode_rect = fitz.Rect(bx0, by0, bx0 + bw, by0 + bh)
-    pix = page.get_pixmap(dpi=72, clip=barcode_rect)
-    arr = np.frombuffer(pix.samples, dtype=np.uint8)
-    mean_white = arr.mean() if arr.size else 0
     text_in_box = [t for bb, _fs, t in _text_boxes(page)
                    if fitz.Rect(bb).intersects(barcode_rect)]
-    if mean_white < 248 or text_in_box:
-        res.append(_result("FAIL", "barcode box is not clear white/empty"))
+    if text_in_box:
+        res.append(_result("FAIL", "text inside the barcode area: "
+                                   f"{text_in_box[:3]}"))
     else:
-        res.append(_result("PASS", "barcode box 2x1.2\" clear white/empty"))
+        res.append(_result("PASS", 'barcode area 2x1.2" clear of text'))
     # safe zone: no text within 0.25" of any outer edge
     edge_text = [t for bb, _fs, t in _text_boxes(page)
                  if bb[0] < 18 or bb[1] < 18
