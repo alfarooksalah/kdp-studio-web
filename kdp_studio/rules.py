@@ -22,6 +22,11 @@ MAX_KEYWORDS = 7
 MAX_KEYWORD_CHARS = 50
 MAX_CATEGORIES = 3
 SPINE_TEXT_MIN_PAGES = 80  # KDP: >79 pages; use 80 as the safe rule
+# A cover built from KDP's own numbers lands within a few hundredths of a
+# point of the computed wrap (the published 110-page wrap is 0.006 pt off),
+# so 0.1 pt separates rounding from a real error. The old 1 pt tolerance
+# let a 0.75 pt error pass as "exact".
+COVER_SIZE_TOLERANCE_PT = 0.1
 SPINE_TEXT_CLEARANCE_IN = 0.0625
 BARCODE_W_IN, BARCODE_H_IN = 2.0, 1.2
 

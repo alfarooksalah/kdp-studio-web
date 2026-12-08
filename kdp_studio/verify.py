@@ -265,14 +265,22 @@ def check_cover(pdf_path, trim_w=8.5, trim_h=11.0, pages=110,
                                    "must be exactly 1"))
         return res
     page = doc[0]
-    if abs(page.rect.width - exp_w) > 1 or abs(page.rect.height - exp_h) > 1:
-        res.append(_result("FAIL", f"cover size is {page.rect.width:.1f}x"
-                                   f"{page.rect.height:.1f} pt, expected "
-                                   f"{exp_w:.1f}x{exp_h:.1f} pt "
-                                   f"(spine {spine_pt/72:.4f}\")"))
+    tol = rules.COVER_SIZE_TOLERANCE_PT
+    dw = page.rect.width - exp_w
+    dh = page.rect.height - exp_h
+    if abs(dw) > tol or abs(dh) > tol:
+        side = "wide" if abs(dw) >= abs(dh) else "tall"
+        off = dw if side == "wide" else dh
+        res.append(_result("FAIL", f"cover size is {page.rect.width:.2f}x"
+                                   f"{page.rect.height:.2f} pt, expected "
+                                   f"{exp_w:.2f}x{exp_h:.2f} pt, off by "
+                                   f"{off:+.2f} pt {side} (spine "
+                                   f"{spine_pt/72:.4f}\")"))
     else:
-        res.append(_result("PASS", f"cover size {exp_w:.1f}x{exp_h:.1f} pt, "
-                                   f"spine {spine_pt/72:.4f}\""))
+        res.append(_result("PASS", f"cover size {page.rect.width:.2f}x"
+                                   f"{page.rect.height:.2f} pt, expected "
+                                   f"{exp_w:.2f}x{exp_h:.2f} pt, spine "
+                                   f"{spine_pt/72:.4f}\""))
     if pages < rules.SPINE_TEXT_MIN_PAGES and spine_text:
         res.append(_result("FAIL", f"spine text on a {pages}-page book — "
                                    "KDP allows spine text only above "
