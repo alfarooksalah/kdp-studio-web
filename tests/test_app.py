@@ -33,6 +33,22 @@ def test_royalty_form_reports_the_fixed_numbers(client):
     assert "$2.84" in body and "$3.15" in body
 
 
+def test_fix_bleed_route_refuses_a_vector_book_with_a_sentence(client, tmp_path):
+    """The refusal has to reach the person who uploaded the file, not just
+    the library: the route turns it into a message on the form."""
+    import io
+
+    import pdfhelpers
+
+    pdf = pdfhelpers.with_text(str(tmp_path / "vector.pdf"), pages=24,
+                               width=432, height=648, text="real text")
+    with open(pdf, "rb") as fh:
+        data = {"src": (io.BytesIO(fh.read()), "book.pdf"), "trim": "6x9"}
+    resp = client.post("/fix-bleed", data=data, content_type="multipart/form-data")
+    assert resp.status_code == 400
+    assert "stop being" in resp.get_data(as_text=True)
+
+
 def test_royalty_route_uses_the_regular_trim_colour_rate(client):
     body = client.post("/royalty", data={"price": "14.99", "pages": "100",
                                          "ink": "color", "trim": "6x9"}).get_data(as_text=True)

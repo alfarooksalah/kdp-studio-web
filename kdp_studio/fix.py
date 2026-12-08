@@ -81,6 +81,11 @@ def fix_bleed(src_pdf, out_pdf, trim_w=8.5, trim_h=11.0, dpi=300,
     Returns the output path. The output page size is
     (trim+0.125) x (trim+0.25) inches. Always run verify.bleed_audit()
     on the result before uploading.
+
+    Raises ValueError when the source carries a text layer. Every page is
+    rebuilt from a JPEG, so real text would come out softer and would stop
+    being text. Refusing is the only honest answer: the book has to be
+    rebuilt with bleed in whatever made it.
     """
     import fitz
     trim_w_px, trim_h_px = int(trim_w * dpi), int(trim_h * dpi)
@@ -92,6 +97,16 @@ def fix_bleed(src_pdf, out_pdf, trim_w=8.5, trim_h=11.0, dpi=300,
     workdir = workdir or "/tmp/kdp_studio_fix"
     os.makedirs(workdir, exist_ok=True)
     doc = fitz.open(src_pdf)
+    text_pages = [i + 1 for i, page in enumerate(doc) if page.get_text().strip()]
+    if text_pages:
+        doc.close()
+        raise ValueError(
+            f"This PDF has real text on {len(text_pages)} pages (page "
+            f"{text_pages[0]} is one). The bleed fix rebuilds every page as "
+            "a picture, so that text would print softer and would stop being "
+            "text you can select or search. Rebuild the interior with bleed "
+            "in the program you made it in, or use this only on a book whose "
+            "pages are already images.")
     new = fitz.open()
     for i, page in enumerate(doc):
         pix = page.get_pixmap(dpi=dpi)
