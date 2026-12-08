@@ -37,10 +37,31 @@ def test_full_page_image_with_white_margins_passes(tmp_path):
     assert fails(verify.check_interior(pdf, 8.5, 11, pages=24)) == []
 
 
-@pytest.mark.xfail(strict=True, reason="page-count limits are never enforced")
 def test_page_count_over_the_8_5x11_cap_fails(tmp_path):
+    """8.5x11 black ink tops out at 590 pages on KDP, not 828."""
     pdf = pdfhelpers.blank(str(tmp_path / "long.pdf"), pages=600)
-    assert any("page count" in m for m in fails(verify.check_interior(pdf, 8.5, 11, pages=600)))
+    assert any("page count" in m and "590" in m
+               for m in fails(verify.check_interior(pdf, 8.5, 11, pages=600)))
+
+
+def test_page_count_cap_follows_the_trim_size(tmp_path):
+    """The same 600 pages are fine at 7x10, which KDP allows up to 828. A
+    blanket cap would be a false alarm on a good book."""
+    pdf = pdfhelpers.blank(str(tmp_path / "7x10.pdf"), pages=600, width=504, height=720)
+    assert not any("page count" in m
+                   for m in fails(verify.check_interior(pdf, 7, 10, pages=600)))
+
+
+def test_standard_colour_below_72_pages_fails(tmp_path):
+    pdf = pdfhelpers.blank(str(tmp_path / "colour-short.pdf"), pages=48)
+    assert any("72" in m
+               for m in fails(verify.check_interior(pdf, 8.5, 11, pages=48, ink="color")))
+
+
+def test_standard_colour_at_110_pages_passes_the_page_count(tmp_path):
+    pdf = pdfhelpers.blank(str(tmp_path / "colour.pdf"), pages=110)
+    assert not any("page count" in m
+                   for m in fails(verify.check_interior(pdf, 8.5, 11, pages=110, ink="color")))
 
 
 def test_bleed_colour_stopping_at_the_trim_fails(tmp_path):
@@ -70,7 +91,6 @@ def test_bleed_art_reaching_the_inside_edge_is_not_a_defect(tmp_path):
     assert fails(verify.check_interior(pdf, 8.5, 11, pages=24, bleed=True)) == []
 
 
-@pytest.mark.xfail(strict=True, reason="short books raise a traceback instead of a message")
 def test_short_book_gives_a_clean_message(tmp_path):
     pdf = pdfhelpers.blank(str(tmp_path / "short.pdf"), pages=20)
     messages = fails(verify.check_interior(pdf, 8.5, 11, pages=20))

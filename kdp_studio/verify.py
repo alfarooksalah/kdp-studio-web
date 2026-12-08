@@ -152,6 +152,15 @@ def check_interior(pdf_path, trim_w=8.5, trim_h=11.0, pages=None,
         res.append(_result("FAIL", f"page count is {n}, expected {pages}"))
     else:
         res.append(_result("PASS", f"page count {n}"))
+    lo, hi, limit_note = rules.page_limits(trim_w, trim_h, ink, paper)
+    if lo is None:
+        res.append(_result("FAIL", f"page count: {limit_note}"))
+    elif n < lo or n > hi:
+        res.append(_result("FAIL", f"page count is {n}, KDP allows {lo} to "
+                                   f"{hi} for {limit_note}"))
+    else:
+        res.append(_result("PASS", f"page count {n} is within {lo} to {hi} "
+                                   f"for {limit_note}"))
     exp_w, exp_h = ((trim_w + rules.BLEED_IN) * 72, (trim_h + 2 * rules.BLEED_IN) * 72) \
         if bleed else (trim_w * 72, trim_h * 72)
     bad_size = [i + 1 for i, p in enumerate(doc)
@@ -161,7 +170,13 @@ def check_interior(pdf_path, trim_w=8.5, trim_h=11.0, pages=None,
                                    f"(expected {exp_w:.0f}x{exp_h:.0f} pt)"))
     else:
         res.append(_result("PASS", f"all pages {exp_w:.0f}x{exp_h:.0f} pt"))
-    gutter, outside = rules.gutter_for(n, bleed)
+    try:
+        gutter, outside = rules.gutter_for(n, bleed)
+    except ValueError as exc:
+        # Page count is outside every row of the gutter table, so there is no
+        # margin rule to measure against. Report it instead of crashing.
+        res.append(_result("FAIL", str(exc)))
+        return res
     min_font, min_dpi, unembedded = 99.0, 9999.0, set()
     margin_fail, margin_warn = [], []
     for i, page in enumerate(doc):
