@@ -323,12 +323,23 @@ def check_interior(pdf_path, trim_w=8.5, trim_h=11.0, pages=None,
 
 
 # --------------------------------------------------------------- cover check
-def check_cover(pdf_path, trim_w=8.5, trim_h=11.0, pages=110,
+def check_cover(pdf_path, trim_w=8.5, trim_h=11.0, pages=None,
                 ink="black", paper="white", color_mode="standard"):
     """Full cover review. Returns a list of result dicts."""
     if fitz is None:
         raise RuntimeError("PyMuPDF is required (pip install pymupdf)")
+    # A cover PDF cannot tell us the page count: the spine width and the cover
+    # size both come from it. Say which number was assumed rather than
+    # pretending 110 was measured.
+    assumed_pages = None
+    if not pages:
+        assumed_pages, pages = 110, 110
     res = []
+    if assumed_pages is not None:
+        res.append(_result("WARN", f"no page count was given, so {assumed_pages} "
+                                   "pages is assumed for the spine width and the "
+                                   "cover size — enter the real page count to "
+                                   "check the spine"))
     exp_w, exp_h, spine_pt = rules.cover_dimensions_pt(
         trim_w, trim_h, pages, ink, paper, color_mode=color_mode)
     doc = fitz.open(pdf_path)

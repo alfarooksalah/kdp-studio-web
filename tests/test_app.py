@@ -79,3 +79,80 @@ def test_non_pdf_upload_is_refused(client, tmp_path):
                                      "ink": "black", "paper": "white"},
                                content_type="multipart/form-data")
     assert response.status_code == 400
+
+
+# ---- the page count: asked for, or named as an assumption -------------------
+def test_royalty_asks_for_a_page_count_instead_of_assuming_110(client):
+    """Spine width, cover size and royalty all change with the page count, so
+    a blank field must ask rather than price a book that does not exist."""
+    resp = client.post("/royalty", data={"price": "9.99", "pages": "",
+                                         "ink": "black", "trim": "8.5x11"})
+    body = resp.get_data(as_text=True)
+    assert resp.status_code == 400
+    assert "needs it" in body
+    assert "Royalty per copy" not in body
+
+
+def test_cover_calculator_asks_for_a_page_count(client):
+    resp = client.post("/cover-calc", data={"trim": "8.5x11", "pages": "",
+                                            "ink": "black", "paper": "white"})
+    body = resp.get_data(as_text=True)
+    assert resp.status_code == 400
+    assert "needs it" in body
+    assert "Spine width" not in body
+
+
+def test_cover_template_asks_for_a_page_count(client):
+    resp = client.post("/cover-template", data={"trim": "8.5x11", "pages": "",
+                                                "ink": "black", "paper": "white",
+                                                "title": "The Rahmans"})
+    body = resp.get_data(as_text=True)
+    assert resp.status_code == 400
+    assert "needs it" in body
+    assert "Download cover template PDF" not in body
+
+
+def test_a_page_count_that_is_not_a_number_is_refused(client):
+    resp = client.post("/royalty", data={"price": "9.99", "pages": "many",
+                                         "ink": "black", "trim": "8.5x11"})
+    assert resp.status_code == 400
+    assert "whole number" in resp.get_data(as_text=True)
+
+
+def _cover_pdf(tmp_path):
+    import pdfhelpers  # noqa: F401  (kept for parity with the other route tests)
+    from kdp_studio import cover
+    out = str(tmp_path / "cover.pdf")
+    cover.build_cover_skeleton(out, 8.5, 11, pages=110, title="The Rahmans",
+                               author="Salah Elwakil")
+    return out
+
+
+def test_cover_review_says_which_page_count_it_assumed(client, tmp_path):
+    """A cover PDF cannot carry its own page count, so a blank field is a real
+    assumption and the report has to name it."""
+    import io
+
+    pdf = _cover_pdf(tmp_path)
+    with open(pdf, "rb") as fh:
+        data = {"cover": (io.BytesIO(fh.read()), "cover.pdf"), "trim": "8.5x11",
+                "pages": "", "ink": "black", "paper": "white",
+                "color_mode": "standard"}
+    resp = client.post("/check-cover", data=data, content_type="multipart/form-data")
+    body = resp.get_data(as_text=True)
+    assert resp.status_code == 200
+    assert "assumed" in body and "110" in body
+
+
+def test_cover_review_is_silent_about_assumptions_when_given_the_count(client, tmp_path):
+    import io
+
+    pdf = _cover_pdf(tmp_path)
+    with open(pdf, "rb") as fh:
+        data = {"cover": (io.BytesIO(fh.read()), "cover.pdf"), "trim": "8.5x11",
+                "pages": "110", "ink": "black", "paper": "white",
+                "color_mode": "standard"}
+    resp = client.post("/check-cover", data=data, content_type="multipart/form-data")
+    body = resp.get_data(as_text=True)
+    assert resp.status_code == 200
+    assert "assumed" not in body

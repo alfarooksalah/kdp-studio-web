@@ -42,6 +42,42 @@ PAPER_CHOICES = [("white", "White paper"), ("cream", "Cream paper")]
 
 
 # ------------------------------------------------------------------ helpers
+def required_pages(form, what):
+    """The page count, or a plain message asking for it.
+
+    Spine width, cover size, printing cost and royalty all change with the
+    page count, so a blank field used to produce a cover and a price for a
+    110-page book that did not exist.
+    """
+    raw = (form.get("pages") or "").strip()
+    if not raw:
+        raise ValueError(f"Enter the book's page count. {what} needs it: the "
+                         "spine width, the cover size and the printing cost "
+                         "all change with it.")
+    try:
+        pages = int(raw)
+    except ValueError:
+        raise ValueError(f"Page count must be a whole number, not {raw!r}.")
+    if pages < 1:
+        raise ValueError("Page count must be at least 1.")
+    return pages
+
+
+def optional_pages(form):
+    """The page count if given, else None so the report can say what it
+    assumed."""
+    raw = (form.get("pages") or "").strip()
+    if not raw:
+        return None
+    try:
+        pages = int(raw)
+    except ValueError:
+        raise ValueError(f"Page count must be a whole number, not {raw!r}.")
+    if pages < 1:
+        raise ValueError("Page count must be at least 1.")
+    return pages
+
+
 def parse_trim(s):
     w, h = s.lower().replace("in", "").split("x")
     return float(w), float(h)
@@ -98,12 +134,20 @@ COLOR_MODE_CHOICES = [("standard", "Standard color (0.002252\"/page)"),
                       ("premium", "Premium color (0.002347\"/page)")]
 
 
-def common_fields(pages_default="110", bleed=False, color=False):
+PAGES_HELP_INTERIOR = "Leave blank to use the PDF's actual page count."
+PAGES_HELP_REQUIRED = ("Required. The spine width, the cover size and the "
+                       "printing cost are all calculated from it.")
+PAGES_HELP_COVER = ("Required for the spine width. Left blank, the review "
+                    "assumes 110 pages and says so.")
+
+
+def common_fields(pages_default="110", bleed=False, color=False,
+                  pages_help=PAGES_HELP_INTERIOR):
     fields = [
         {"name": "trim", "label": "Trim size", "type": "select",
          "options": [(t, f"{t} in") for t in TRIM_CHOICES], "default": "8.5x11"},
         {"name": "pages", "label": "Page count", "type": "number",
-         "default": pages_default, "help": "Leave blank to use the PDF's actual page count."},
+         "default": pages_default, "help": pages_help},
         {"name": "ink", "label": "Interior ink", "type": "select",
          "options": INK_CHOICES, "default": "black"},
         {"name": "paper", "label": "Paper", "type": "select",
@@ -177,7 +221,7 @@ def check_interior():
 @app.route("/check-cover", methods=["GET", "POST"])
 def check_cover():
     fields = [{"name": "cover", "label": "Cover PDF (1 page)", "type": "file", "required": True}] \
-        + common_fields(color=True)
+        + common_fields(color=True, pages_help=PAGES_HELP_COVER)
     if request.method == "POST":
         try:
             path = save_upload("cover")
@@ -185,7 +229,7 @@ def check_cover():
                 raise ValueError("Please choose a cover PDF to upload.")
             trim_w, trim_h = parse_trim(request.form.get("trim", "8.5x11"))
             results = verify.check_cover(
-                path, trim_w, trim_h, pages=int(request.form.get("pages") or 110),
+                path, trim_w, trim_h, pages=optional_pages(request.form),
                 ink=request.form.get("ink", "black"),
                 paper=request.form.get("paper", "white"),
                 color_mode=request.form.get("color_mode", "standard"))
@@ -206,11 +250,11 @@ def check_cover():
 
 @app.route("/cover-calc", methods=["GET", "POST"])
 def cover_calc():
-    fields = common_fields(color=True)
+    fields = common_fields(color=True, pages_help=PAGES_HELP_REQUIRED)
     if request.method == "POST":
         try:
             trim_w, trim_h = parse_trim(request.form.get("trim", "8.5x11"))
-            pages = int(request.form.get("pages") or 110)
+            pages = required_pages(request.form, "The cover calculator")
             ink = request.form.get("ink", "black")
             paper = request.form.get("paper", "white")
             color_mode = request.form.get("color_mode", "standard")
@@ -243,7 +287,8 @@ def royalty():
     fields = [
         {"name": "price", "label": "List price (USD)", "type": "number",
          "default": "14.99", "required": True, "step": "0.01"},
-        {"name": "pages", "label": "Page count", "type": "number", "default": "110"},
+        {"name": "pages", "label": "Page count", "type": "number",
+         "default": "110", "help": PAGES_HELP_REQUIRED},
         {"name": "ink", "label": "Interior ink", "type": "select",
          "options": INK_CHOICES, "default": "color"},
         {"name": "trim", "label": "Trim size", "type": "select",
@@ -252,7 +297,7 @@ def royalty():
     if request.method == "POST":
         try:
             price = float(request.form.get("price"))
-            pages = int(request.form.get("pages") or 110)
+            pages = required_pages(request.form, "The royalty estimate")
             ink = request.form.get("ink", "black")
             trim_w, _ = parse_trim(request.form.get("trim", "8.5x11"))
             roy, cost, note = rules.print_royalty_usd(price, pages, ink=ink, trim_w=trim_w)
@@ -353,7 +398,7 @@ def fix_bleed():
 
 @app.route("/cover-template", methods=["GET", "POST"])
 def cover_template():
-    fields = common_fields(color=True) + [
+    fields = common_fields(color=True, pages_help=PAGES_HELP_REQUIRED) + [
         {"name": "title", "label": "Book title (for the spine)", "type": "text"},
         {"name": "author", "label": "Author (for the spine)", "type": "text"},
         {"name": "back_text", "label": "Back-cover text", "type": "textarea"},
@@ -361,7 +406,7 @@ def cover_template():
     if request.method == "POST":
         try:
             trim_w, trim_h = parse_trim(request.form.get("trim", "8.5x11"))
-            pages = int(request.form.get("pages") or 110)
+            pages = required_pages(request.form, "The cover template")
             ink = request.form.get("ink", "black")
             paper = request.form.get("paper", "white")
             token = uuid.uuid4().hex[:12]
