@@ -158,3 +158,14 @@ def test_warnings_leave_the_verdict_ready(tmp_path):
     text = verify.format_report("Interior", results)
     assert "NOT READY" not in text, text
     assert "READY with" in text and "warning" in text, text
+
+
+def test_bleed_audit_on_a_trim_sized_pdf_says_so_instead_of_crashing(tmp_path):
+    """Ticking "bleed interior" on an ordinary trim-sized PDF used to end in
+    IndexError: index 1668 is out of bounds for axis 0 with size 1650. A file
+    with no bleed zone has to get a sentence, not a traceback."""
+    pdf = pdfhelpers.blank(str(tmp_path / "trim-sized.pdf"), pages=24,
+                           width=612, height=792)
+    issues = verify.bleed_audit(pdf, 8.5, 11)
+    assert issues, "a trim-sized PDF has no bleed zone, so the audit must say so"
+    assert "bleed" in issues[0][1].lower()

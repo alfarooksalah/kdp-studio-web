@@ -136,6 +136,21 @@ def bleed_audit(pdf_path, trim_w_in=8.5, trim_h_in=11.0, dpi=150):
         pno = i + 1
         odd = (pno % 2 == 1)
         pix = page.get_pixmap(dpi=dpi)
+        # A bleed page is trim + 0.125" on the top, bottom and outside edges.
+        # A trim-sized PDF has none of that, and the edge rows below would run
+        # off the array: say so instead of raising IndexError.
+        exp_w_px = int(round((trim_w_in + rules.BLEED_IN) * dpi))
+        exp_h_px = int(round((trim_h_in + 2 * rules.BLEED_IN) * dpi))
+        if pix.width < exp_w_px or pix.height < exp_h_px:
+            issues.append((pno, f"page is {pix.width / dpi:.3f} x "
+                                f"{pix.height / dpi:.3f} in but a bleed page at "
+                                f"{trim_w_in} x {trim_h_in} in is "
+                                f"{trim_w_in + rules.BLEED_IN:.3f} x "
+                                f"{trim_h_in + 2 * rules.BLEED_IN:.3f} in — this "
+                                "file has no bleed zone, so tick \"bleed "
+                                "interior\" only if the art really runs off "
+                                "the trim"))
+            continue
         arr = np.frombuffer(pix.samples, dtype=np.uint8).reshape(
             pix.height, pix.width, pix.n)
         if pix.n == 4:
