@@ -41,6 +41,32 @@ def _fonts_embedded(page):
     return emb, unemb
 
 
+def _ink_box(page, dpi=72):
+    """Bounding box in points of the ink actually on the page, or None.
+
+    Measures what will print rather than the box a placement claims: an image
+    whose pixels carry a white border has ink well inside the page even when
+    its box covers the whole page. 72 dpi is 1 pt of precision, which is far
+    finer than any margin threshold.
+    """
+    pix = page.get_pixmap(dpi=dpi)
+    if not pix.width or not pix.height:
+        return None
+    arr = np.frombuffer(pix.samples, dtype=np.uint8).reshape(
+        pix.height, pix.width, pix.n)
+    if pix.n >= 3:
+        ink = arr[:, :, :3].astype(np.int16).min(axis=2) < 242
+    else:
+        ink = arr[:, :, 0] < 242
+    rows = np.flatnonzero(ink.any(axis=1))
+    if rows.size == 0:
+        return None
+    cols = np.flatnonzero(ink.any(axis=0))
+    scale = 72.0 / dpi
+    return (cols[0] * scale, rows[0] * scale,
+            (cols[-1] + 1) * scale, (rows[-1] + 1) * scale)
+
+
 def _image_dpis(page):
     """Effective DPI of every image placed on the page."""
     dpis = []
@@ -185,31 +211,35 @@ def check_interior(pdf_path, trim_w=8.5, trim_h=11.0, pages=None,
         unembedded.update(unemb)
         for d in _image_dpis(page):
             min_dpi = min(min_dpi, d)
-        odd = (pno % 2 == 1)
-        # inside (gutter) edge is left on odd pages, right on even pages
-        for bbox, fsize, _txt in _content_boxes(page):
-            x0, y0, x1, y1 = bbox
-            # Bleed art (fixed 27 Nov 2026): in a bleed book, an image that
-            # touches a page edge is *meant* to bleed past the trim line —
-            # it is not a margin violation. The pixel audit below checks
-            # that the colour really does carry on into the bleed zone on
-            # the top, bottom and outside edges. Text is always
-            # margin-checked. Without this skip, every image-only bleed
-            # interior failed the margin check on all pages.
-            if bleed and fsize is None:
-                if (x0 <= 1 or y0 <= 1 or x1 >= page.rect.width - 1
-                        or y1 >= page.rect.height - 1):
-                    continue
+        for _bbox, fsize, _txt in _content_boxes(page):
             if fsize:
                 min_font = min(min_font, fsize)
-            inside_gap = (x0 / 72.0) if odd else ((page.rect.width - x1) / 72.0)
-            outside_gap = ((page.rect.width - x1) / 72.0) if odd else (x0 / 72.0)
-            top_gap, bot_gap = y0 / 72.0, (page.rect.height - y1) / 72.0
-            worst = min(inside_gap, outside_gap, top_gap, bot_gap)
-            if inside_gap < gutter or min(outside_gap, top_gap, bot_gap) < outside:
-                margin_fail.append(pno)
-            elif worst < 0.40:
-                margin_warn.append(pno)
+        # Margins are measured on the ink, not on the boxes that carry it.
+        # An image box may cover the whole page while its ink sits inside
+        # the margins, and that is a clean page (fixed 8 Dec 2026: it used
+        # to fail ten pages of a good book for this reason).
+        ink = _ink_box(page)
+        if ink is None:
+            continue
+        x0, y0, x1, y1 = ink
+        # In a bleed book, ink running off the top, bottom or outside edge is
+        # meant to bleed there; the pixel audit checks that it does. So a
+        # page with ink at an edge is left to the audit, and every other page
+        # is margin-checked on where its ink stops.
+        if bleed and (x0 <= 1 or y0 <= 1
+                      or x1 >= page.rect.width - 1
+                      or y1 >= page.rect.height - 1):
+            continue
+        odd = (pno % 2 == 1)
+        # inside (gutter) edge is left on odd pages, right on even pages
+        inside_gap = (x0 / 72.0) if odd else ((page.rect.width - x1) / 72.0)
+        outside_gap = ((page.rect.width - x1) / 72.0) if odd else (x0 / 72.0)
+        top_gap, bot_gap = y0 / 72.0, (page.rect.height - y1) / 72.0
+        worst = min(inside_gap, outside_gap, top_gap, bot_gap)
+        if inside_gap < gutter or min(outside_gap, top_gap, bot_gap) < outside:
+            margin_fail.append(pno)
+        elif worst < 0.40:
+            margin_warn.append(pno)
     if min_font < rules.MIN_FONT_PT:
         res.append(_result("FAIL", f"smallest font is {min_font:.1f} pt, "
                                    f"minimum {rules.MIN_FONT_PT} pt"))
