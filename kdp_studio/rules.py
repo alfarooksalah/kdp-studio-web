@@ -35,15 +35,24 @@ GUTTER_TABLE = [
     ((701, 828), 0.875, 0.25, 0.375),
 ]
 
-# Spine thickness per page (inches). KEY LESSON, 26 Nov 2026: the rate
-# depends on INK, not just paper. 0.002252" is the BLACK-ink/white rate;
-# a Standard-color book uses 0.002347"/page. Using the black rate for a
-# color book makes the cover 0.0105" too narrow at 110 pages.
+# Spine thickness per page (inches), from KDP's Create a Paperback Cover
+# page (checked 8 Dec 2026). The rate depends on ink, paper and, for color
+# ink, the color mode:
+#   black ink, white paper       0.002252
+#   black ink, cream paper       0.0025
+#   black ink, groundwood paper  0.00235
+#   Standard Color, white paper  0.002252
+#   Premium Color, white paper   0.002347
+# Color interiors are printed on white paper only, so there is no color
+# rate for cream or groundwood.
 SPINE_RATE = {
     ("black", "white"): 0.002252,
     ("black", "cream"): 0.0025,
     ("black", "groundwood"): 0.00235,
-    ("color", "white"): 0.002347,   # standard AND premium color, white paper
+}
+SPINE_RATE_COLOR = {
+    ("standard", "white"): 0.002252,
+    ("premium", "white"): 0.002347,
 }
 
 # Page-count limits (paperback unless noted)
@@ -71,33 +80,50 @@ def gutter_for(pages, bleed=False):
     raise ValueError(f"page count {pages} outside KDP paperback range 24-828")
 
 
-def spine_rate(ink, paper):
-    """Spine thickness per page in inches. ink: 'black'|'color'."""
+def spine_rate(ink, paper, color_mode="standard"):
+    """Spine thickness per page in inches.
+
+    ink: 'black' or 'color'. color_mode: 'standard' or 'premium', used only
+    for color ink. KDP prints color interiors on white paper only.
+    """
+    if ink == "color":
+        if paper != "white":
+            raise ValueError(
+                f"KDP does not offer color ink on {paper} paper — color "
+                "interiors are printed on white paper only. Choose white "
+                "paper, or black ink for cream or groundwood.")
+        try:
+            return SPINE_RATE_COLOR[(color_mode, paper)]
+        except KeyError:
+            raise ValueError(
+                f"unknown color mode {color_mode!r} — use 'standard' or "
+                "'premium'")
     try:
         return SPINE_RATE[(ink, paper)]
     except KeyError:
         raise ValueError(f"no spine rate for ink={ink!r} paper={paper!r}")
 
 
-def spine_width_in(pages, ink="black", paper="white"):
-    return pages * spine_rate(ink, paper)
+def spine_width_in(pages, ink="black", paper="white", color_mode="standard"):
+    return pages * spine_rate(ink, paper, color_mode)
 
 
 def cover_dimensions_in(trim_w, trim_h, pages, ink="black", paper="white",
-                        bleed=True):
+                        bleed=True, color_mode="standard"):
     """Full cover size in inches: (width, height, spine_width).
 
     Width  = bleed + back + spine + front + bleed
     Height = bleed + trim + bleed
     """
     b = BLEED_IN if bleed else 0.0
-    spine = spine_width_in(pages, ink, paper)
+    spine = spine_width_in(pages, ink, paper, color_mode)
     return (b + trim_w + spine + trim_w + b, b + trim_h + b, spine)
 
 
 def cover_dimensions_pt(trim_w, trim_h, pages, ink="black", paper="white",
-                        bleed=True):
-    w, h, s = cover_dimensions_in(trim_w, trim_h, pages, ink, paper, bleed)
+                        bleed=True, color_mode="standard"):
+    w, h, s = cover_dimensions_in(trim_w, trim_h, pages, ink, paper, bleed,
+                                  color_mode)
     return (w * 72.0, h * 72.0, s * 72.0)
 
 
@@ -107,19 +133,26 @@ def bleed_page_size_pt(trim_w, trim_h):
 
 
 # ---------------------------------------------------------------- pricing
-# Printing-cost formulas are ESTIMATES from KDP Help via third-party
-# calculators (Tellurin / book-business-kdp-amazon, checked 13-18 Nov 2026).
+# Printing-cost formulas from KDP's Paperback Printing Cost page, Amazon.com,
+# USD (checked 8 Dec 2026). A large trim is wider than 6.12" or taller than
+# 9"; no KDP trim size is one without the other, so width alone decides.
+#   black ink, large trim, 24-110 pages:  flat $2.84, no per-page charge
+#   black ink, large trim, 111+ pages:    $1.00 + $0.017/page
+#   black ink, regular trim:              $1.00 + $0.012/page
+#   standard color, large trim:           $1.00 + $0.0402/page
 # Anchors verified against real royalty math:
 #   B/W 8.5x11 110pp = $2.84  (royalty $3.15 at $9.99)
 #   Standard color 8.5x11 110pp = $5.42 (royalty $3.57 at $14.99)
 def printing_cost_usd(pages, ink="black", trim_w=8.5):
-    """Estimated US printing cost. Returns (cost, note)."""
+    """US printing cost, Amazon.com. Returns (cost, note)."""
     if ink == "color":
-        # Standard color, large trim: $1.00 + $0.0402/page (verified).
+        # Standard color, large trim: $1.00 + $0.0402/page.
         return 1.00 + 0.0402 * pages, "standard color, large trim (verified)"
-    # Black ink: $0.85 fixed + per-page rate by trim size.
-    rate = 0.012 if trim_w <= 6.14 else 0.018
-    return 0.85 + rate * pages, "estimate — confirm in KDP pricing"
+    if trim_w > 6.12:
+        if pages <= 110:
+            return 2.84, "black ink, large trim, 24-110 pages: flat rate"
+        return 1.00 + 0.017 * pages, "black ink, large trim, 111+ pages"
+    return 1.00 + 0.012 * pages, "black ink, regular trim"
 
 
 def print_royalty_usd(price, pages, ink="black", trim_w=8.5):

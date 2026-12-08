@@ -91,7 +91,11 @@ def norm(results):
     return out
 
 
-def common_fields(pages_default="110", bleed=False):
+COLOR_MODE_CHOICES = [("standard", "Standard color (0.002252\"/page)"),
+                      ("premium", "Premium color (0.002347\"/page)")]
+
+
+def common_fields(pages_default="110", bleed=False, color=False):
     fields = [
         {"name": "trim", "label": "Trim size", "type": "select",
          "options": [(t, f"{t} in") for t in TRIM_CHOICES], "default": "8.5x11"},
@@ -102,6 +106,11 @@ def common_fields(pages_default="110", bleed=False):
         {"name": "paper", "label": "Paper", "type": "select",
          "options": PAPER_CHOICES, "default": "white"},
     ]
+    if color:
+        fields.append({"name": "color_mode", "label": "Color mode",
+                       "type": "select", "options": COLOR_MODE_CHOICES,
+                       "default": "standard",
+                       "help": "Only used for color ink. KDP offers color on white paper only."})
     if bleed:
         fields.append({"name": "bleed", "label": "This is a bleed interior",
                        "type": "checkbox",
@@ -165,7 +174,7 @@ def check_interior():
 @app.route("/check-cover", methods=["GET", "POST"])
 def check_cover():
     fields = [{"name": "cover", "label": "Cover PDF (1 page)", "type": "file", "required": True}] \
-        + common_fields()
+        + common_fields(color=True)
     if request.method == "POST":
         try:
             path = save_upload("cover")
@@ -175,7 +184,8 @@ def check_cover():
             results = verify.check_cover(
                 path, trim_w, trim_h, pages=int(request.form.get("pages") or 110),
                 ink=request.form.get("ink", "black"),
-                paper=request.form.get("paper", "white"))
+                paper=request.form.get("paper", "white"),
+                color_mode=request.form.get("color_mode", "standard"))
             os.remove(path)
             results = norm(results)
             fails, warns, verdict = verdict_of(results)
@@ -193,18 +203,21 @@ def check_cover():
 
 @app.route("/cover-calc", methods=["GET", "POST"])
 def cover_calc():
-    fields = common_fields()
+    fields = common_fields(color=True)
     if request.method == "POST":
         try:
             trim_w, trim_h = parse_trim(request.form.get("trim", "8.5x11"))
             pages = int(request.form.get("pages") or 110)
             ink = request.form.get("ink", "black")
             paper = request.form.get("paper", "white")
-            w, h, spine_pt, spine_in = cover_mod.dimensions(trim_w, trim_h, pages, ink, paper)
+            color_mode = request.form.get("color_mode", "standard")
+            w, h, spine_pt, spine_in = cover_mod.dimensions(
+                trim_w, trim_h, pages, ink, paper, color_mode)
             rows = [
                 ("Trim", f"{trim_w} x {trim_h} in"),
                 ("Pages", str(pages)),
                 ("Ink / paper", f"{ink} / {paper}"),
+                ("Color mode", color_mode if ink == "color" else "not used"),
                 ("Spine width", f"{spine_in:.4f}\" ({spine_pt:.2f} pt)"),
                 ("Cover PDF size", f"{w:.1f} x {h:.1f} pt  ({w / 72:.4f} x {h / 72:.4f} in)"),
                 ("Spine text allowed", "Yes" if pages >= rules.SPINE_TEXT_MIN_PAGES
@@ -337,7 +350,7 @@ def fix_bleed():
 
 @app.route("/cover-template", methods=["GET", "POST"])
 def cover_template():
-    fields = common_fields() + [
+    fields = common_fields(color=True) + [
         {"name": "title", "label": "Book title (for the spine)", "type": "text"},
         {"name": "author", "label": "Author (for the spine)", "type": "text"},
         {"name": "back_text", "label": "Back-cover text", "type": "textarea"},
@@ -354,7 +367,8 @@ def cover_template():
                 out, trim_w, trim_h, pages, ink, paper,
                 title=request.form.get("title", ""),
                 author=request.form.get("author", ""),
-                back_text=request.form.get("back_text", ""))
+                back_text=request.form.get("back_text", ""),
+                color_mode=request.form.get("color_mode", "standard"))
             return render_template("report.html", title="Cover template ready",
                                    results=[{"level": "PASS",
                                              "message": "Cover skeleton built at the exact KDP size. "

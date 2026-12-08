@@ -35,19 +35,29 @@ def cmd_check(args):
 
 
 def cmd_check_cover(args):
-    results = verify.check_cover(
-        args.cover, *(_parse_trim(args.trim)), pages=args.pages,
-        ink=args.ink, paper=args.paper)
+    try:
+        results = verify.check_cover(
+            args.cover, *(_parse_trim(args.trim)), pages=args.pages,
+            ink=args.ink, paper=args.paper, color_mode=args.color_mode)
+    except ValueError as e:
+        print(f"Error: {e}")
+        return 2
     print(verify.format_report(f"COVER: {args.cover}", results))
     return 0 if not any(r["level"] == "FAIL" for r in results) else 1
 
 
 def cmd_cover_calc(args):
-    w, h, s, s_in = cover.dimensions(*_parse_trim(args.trim),
-                                     pages=args.pages, ink=args.ink,
-                                     paper=args.paper)
+    try:
+        w, h, s, s_in = cover.dimensions(*_parse_trim(args.trim),
+                                         pages=args.pages, ink=args.ink,
+                                         paper=args.paper,
+                                         color_mode=args.color_mode)
+    except ValueError as e:
+        print(f"Error: {e}")
+        return 2
     print(f"Trim: {args.trim} in   Pages: {args.pages}   "
-          f"Ink: {args.ink}   Paper: {args.paper}")
+          f"Ink: {args.ink}   Paper: {args.paper}"
+          + (f"   Color mode: {args.color_mode}" if args.ink == "color" else ""))
     print(f"Spine: {s_in:.4f}\" ({s:.2f} pt)")
     print(f"Cover PDF: {w:.1f} x {h:.1f} pt  "
           f"({w/72:.4f} x {h/72:.4f} in)")
@@ -101,6 +111,8 @@ def main(argv=None):
     c.add_argument("--pages", type=int, required=True)
     c.add_argument("--ink", default="black", choices=["black", "color"])
     c.add_argument("--paper", default="white")
+    c.add_argument("--color-mode", default="standard",
+                   choices=["standard", "premium"], dest="color_mode")
     c.set_defaults(func=cmd_check_cover)
 
     c = sub.add_parser("cover-calc", help="compute cover dimensions")
@@ -108,6 +120,8 @@ def main(argv=None):
     c.add_argument("--pages", type=int, required=True)
     c.add_argument("--ink", default="black", choices=["black", "color"])
     c.add_argument("--paper", default="white")
+    c.add_argument("--color-mode", default="standard",
+                   choices=["standard", "premium"], dest="color_mode")
     c.set_defaults(func=cmd_cover_calc)
 
     c = sub.add_parser("royalty", help="printing cost + royalty")
