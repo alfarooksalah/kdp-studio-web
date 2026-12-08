@@ -29,6 +29,10 @@ SPINE_TEXT_MIN_PAGES = 80  # KDP: >79 pages; use 80 as the safe rule
 # so 0.1 pt separates rounding from a real error. The old 1 pt tolerance
 # let a 0.75 pt error pass as "exact".
 COVER_SIZE_TOLERANCE_PT = 0.1
+# The same tenth of a point for an interior page. A page written as 611.98 pt
+# is rounding; a page written as 612.5 pt is half a point of ink in the wrong
+# place, and the old 1 pt tolerance waved it through.
+PAGE_SIZE_TOLERANCE_PT = 0.1
 SPINE_TEXT_CLEARANCE_IN = 0.0625
 BARCODE_W_IN, BARCODE_H_IN = 2.0, 1.2
 

@@ -15,6 +15,20 @@ def test_correct_page_size_passes(tmp_path):
     assert fails(verify.check_interior(pdf, 8.5, 11, pages=24)) == []
 
 
+def test_page_half_a_point_wrong_fails(tmp_path):
+    """Half a point is a real error at print, not rounding, and the cover
+    check already judges to a tenth of a point."""
+    pdf = pdfhelpers.blank(str(tmp_path / "half.pdf"), pages=24, width=612.5, height=792)
+    assert any("wrong page size" in m
+               for m in fails(verify.check_interior(pdf, 8.5, 11, pages=24)))
+
+
+def test_page_rounding_passes(tmp_path):
+    """A page written as 611.98 is rounding, not an error."""
+    pdf = pdfhelpers.blank(str(tmp_path / "round.pdf"), pages=24, width=611.98, height=792)
+    assert fails(verify.check_interior(pdf, 8.5, 11, pages=24)) == []
+
+
 def test_wrong_page_size_fails(tmp_path):
     pdf = pdfhelpers.blank(str(tmp_path / "small.pdf"), pages=24, width=600, height=800)
     assert any("wrong page size" in m for m in fails(verify.check_interior(pdf, 8.5, 11, pages=24)))
