@@ -326,6 +326,20 @@ def royalty():
             ink = request.form.get("ink", "black")
             paper = request.form.get("paper", "white")
             trim_w, trim_h = parse_trim(request.form.get("trim", "8.5x11"))
+            problem = rules.pricing_problem(
+                price, pages, ink=ink, trim_w=trim_w, trim_h=trim_h,
+                paper=paper)
+            if problem:
+                # Refuse rather than print a royalty the author can never
+                # collect, and show exactly what was asked for.
+                asked = (f"Asked: ${price:.2f} list price, {pages} pages, "
+                         f"{ink} ink on {paper} paper, "
+                         f"{trim_w:g} x {trim_h:g} in")
+                return render_template(
+                    "report.html", title="Printing cost & royalty",
+                    results=[{"level": "FAIL", "message": problem},
+                             {"level": "PASS", "message": asked}],
+                    fails=1, warns=0, verdict="CANNOT PRICE")
             roy, cost, note = rules.print_royalty_usd(
                 price, pages, ink=ink, trim_w=trim_w, trim_h=trim_h,
                 paper=paper)
@@ -334,13 +348,10 @@ def royalty():
                 ("Printing cost", f"${cost:.2f} ({note})"),
                 ("Royalty per copy", f"${roy:.2f}"),
                 ("Royalty rate", "60%" if price >= 9.99 else "50% (US print, from 10 Jun 2025)"),
+                ("Minimum list price", f"${rules.minimum_list_price(pages, ink, trim_w, trim_h, paper):.2f}"),
             ]
             if ink in ("color", "premium") and price < 14.99:
                 rows.append(("Warning", "A color book priced under $14.99 earns very little."))
-            problem = rules.page_count_problem(pages, trim_w, trim_h,
-                                               ink, paper)
-            if problem:
-                rows.append(("Warning", problem))
             return render_template("report.html", title="Printing cost & royalty",
                                    results=[{"level": "PASS", "message": f"{k}: {v}"}
                                             for k, v in rows],
