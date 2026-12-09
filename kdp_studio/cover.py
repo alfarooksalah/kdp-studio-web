@@ -473,6 +473,43 @@ def reset_title_font_cache():
     _title_font_available = False
 
 
+# ------------------------------------------------------------------ v1.8.3
+# Skeleton font: DejaVu Sans / Bold (Bitstream Vera licence, shipped
+# in kdp_studio/fonts/ with LICENSE-DejaVu.txt). The cover skeleton
+# used non-embedded Helvetica before; KDP asks for embedded fonts.
+# Registered lazily like the title font, Helvetica fallback if the
+# files are ever missing.
+SKELETON_FONT_NAME = "SkeletonSans"
+SKELETON_FONT_BOLD_NAME = "SkeletonSans-Bold"
+_FONTS_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                          "fonts")
+_skeleton_fonts_checked = False
+_skeleton_fonts_available = False
+
+
+def get_skeleton_fonts():
+    """(regular, bold) font names for the cover skeleton — embedded
+    DejaVu when present, Helvetica pair as fallback."""
+    global _skeleton_fonts_checked, _skeleton_fonts_available
+    if not _skeleton_fonts_checked:
+        _skeleton_fonts_checked = True
+        try:
+            for name, fname in (
+                    (SKELETON_FONT_NAME, "DejaVuSans.ttf"),
+                    (SKELETON_FONT_BOLD_NAME, "DejaVuSans-Bold.ttf")):
+                path = os.path.join(_FONTS_DIR, fname)
+                if not os.path.isfile(path):
+                    raise FileNotFoundError(path)
+                if name not in pdfmetrics.getRegisteredFontNames():
+                    pdfmetrics.registerFont(TTFont(name, path))
+            _skeleton_fonts_available = True
+        except Exception:
+            _skeleton_fonts_available = False
+    if _skeleton_fonts_available:
+        return SKELETON_FONT_NAME, SKELETON_FONT_BOLD_NAME
+    return "Helvetica", "Helvetica-Bold"
+
+
 # ------------------------------------------------------------------ v1.4
 # Critic round (docs/critic-v13.md, 5 Dec 2026): v1.3 was clean but
 # read as a template, not a designed cover — flat field, sterile
@@ -1212,8 +1249,12 @@ def build_cover_skeleton(out_pdf, trim_w=8.5, trim_h=11.0, pages=110,
 
     Safe zone (0.25") and the barcode box are drawn as guides only on
     the back cover; the spine band is marked. Fill with real art after.
+    Text is set in embedded DejaVu (v1.8.3); spine text size is
+    derived from the actual spine width so it can never cross a fold
+    line, and is skipped when the spine is too thin to hold it.
     """
     w, h, spine_pt, _sp = dimensions(trim_w, trim_h, pages, ink, paper)
+    font, font_bold = get_skeleton_fonts()
     c = rl_canvas.Canvas(out_pdf, pagesize=(w, h))
     b = rules.BLEED_IN * 72
     back_w = trim_w * 72
@@ -1232,33 +1273,54 @@ def build_cover_skeleton(out_pdf, trim_w=8.5, trim_h=11.0, pages=110,
     by = b + 0.25 * 72
     c.setFillColor(white)
     c.rect(bx, by, bw, bh, stroke=0, fill=1)
-    # spine text (only when allowed)
+    # spine text (only when KDP allows it AND it fits): rotated text
+    # spans about 1.377x its font size across the spine (measured),
+    # and KDP wants 0.0625" clearance from each fold line.
     if pages >= rules.SPINE_TEXT_MIN_PAGES and title:
-        c.saveState()
-        c.setFillColor(white)
-        c.setFont("Helvetica-Bold", 11)
-        cx = b + back_w + spine_pt / 2
-        cy = h / 2
-        c.translate(cx, cy)
-        c.rotate(90)
-        c.drawCentredString(0, -4, f"{author}  •  {title}"[:60])
-        c.restoreState()
-    # front title block
+        clear_pt = rules.SPINE_TEXT_CLEARANCE_IN * 72
+        size = min(14.0, (spine_pt - 2 * clear_pt) / 1.377)
+        if size >= 7.0:
+            text = f"{author}  •  {title}" if author else title
+            max_len = h - 2 * (b + 0.25 * 72)
+            while text and stringWidth(text, font_bold, size) > max_len:
+                text = text[:-2].rstrip() + "…"
+            c.saveState()
+            c.setFillColor(white)
+            c.setFont(font_bold, size)
+            cx = b + back_w + spine_pt / 2
+            cy = h / 2
+            c.translate(cx, cy)
+            c.rotate(90)
+            c.drawCentredString(0, -size * 0.35, text)
+            c.restoreState()
+    # front title block (fitted to the front panel, inside safe zone)
     fx = b + back_w + spine_pt
+    safe_w = back_w - 2 * 0.25 * 72
     c.setFillColor(white)
-    c.setFont("Helvetica-Bold", 44)
-    c.drawCentredString(fx + back_w / 2, h - b - 120, title[:40])
-    c.setFont("Helvetica", 16)
-    c.drawCentredString(fx + back_w / 2, h - b - 160, subtitle[:70])
-    c.setFont("Helvetica", 14)
-    c.drawCentredString(fx + back_w / 2, b + 40, author)
-    # back text
+    if title:
+        size = _fit_size(title, font_bold, 44, safe_w, minimum=16)
+        c.setFont(font_bold, size)
+        c.drawCentredString(fx + back_w / 2, h - b - 120, title)
+    if subtitle:
+        size = _fit_size(subtitle, font, 16, safe_w, minimum=10)
+        c.setFont(font, size)
+        c.drawCentredString(fx + back_w / 2, h - b - 160, subtitle)
+    if author:
+        size = _fit_size(author, font, 14, safe_w, minimum=10)
+        c.setFont(font, size)
+        c.drawCentredString(fx + back_w / 2, b + 40, author)
+    # back text (wrapped to the back panel, clear of the barcode box)
     if back_text:
         c.setFillColor(black)
-        c.setFont("Helvetica", 11)
+        c.setFont(font, 11)
+        lines = []
+        for para in back_text.split("\n"):
+            lines.extend(_wrap_text(para, font, 11,
+                                    back_w - 2 * 0.5 * 72))
         tx = c.beginText(b + 36, h - b - 60)
-        for line in back_text.split("\n")[:12]:
-            tx.textLine(line[:80])
+        tx.setLeading(15)
+        for line in lines[:24]:
+            tx.textLine(line)
         c.drawText(tx)
     c.showPage()
     c.save()

@@ -81,8 +81,24 @@ def fix_bleed(src_pdf, out_pdf, trim_w=8.5, trim_h=11.0, dpi=300,
     Returns the output path. The output page size is
     (trim+0.125) x (trim+0.25) inches. Always run verify.bleed_audit()
     on the result before uploading.
+
+    Refuses (ValueError) a book with a real text layer (v1.8.3):
+    this fix rebuilds every page as a picture, so real text would
+    come out blurrier and stop being text. Such a book should be
+    re-exported with bleed from its source program instead.
     """
     import fitz
+    with fitz.open(src_pdf) as _doc:
+        for i, _page in enumerate(_doc):
+            if _page.get_text().strip():
+                raise ValueError(
+                    f"Page {i + 1} contains real text. This bleed fix "
+                    "rebuilds every page as a picture, which would "
+                    "make that text blurry and stop it being text, "
+                    "so it refuses to run. Re-export the book with "
+                    "0.125\" bleed from the program you made it in "
+                    "instead. (Image-only books — colouring/activity "
+                    "pages — are what this fix is for.)")
     trim_w_px, trim_h_px = int(trim_w * dpi), int(trim_h * dpi)
     bleed_px = int(round(rules.BLEED_IN * dpi))
     total_h_px = int(round((trim_h + 2 * rules.BLEED_IN) * dpi))

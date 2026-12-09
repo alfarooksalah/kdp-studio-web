@@ -23,9 +23,9 @@ WHY_BULLET_KEYS = [
     "<b>Insufficient bleed:</b> colour must continue past the trim "
     "line into the 0.125\u2033 bleed zone \u2014 we audit every page "
     "pixel by pixel.",
-    "<b>Wrong spine:</b> colour interiors use 0.002347\u2033/page, "
-    "black ink 0.002252\u2033 \u2014 a wrong spine makes the cover "
-    "the wrong size.",
+    "<b>Wrong spine:</b> premium colour uses 0.002347\u2033/page, "
+    "standard colour and black ink 0.002252\u2033 \u2014 a wrong "
+    "spine makes the cover the wrong size.",
     "<b>Margins &amp; gutter:</b> content too close to the edge, or "
     "colour in the gutter where no bleed is allowed.",
     "<b>Low DPI &amp; small fonts:</b> images under 300 DPI, text "
@@ -112,17 +112,6 @@ STRINGS = {
                "\u2014 \u0648\u0646\u062d\u0646 \u0646\u062f\u0642\u0642 "
                "\u0643\u0644 \u0635\u0641\u062d\u0629 \u0628\u0643\u0633\u0644\u0627\u064b "
                "\u0628\u0643\u0633\u0644."},
-    "<b>Wrong spine:</b> colour interiors use 0.002347\u2033/page, "
-    "black ink 0.002252\u2033 \u2014 a wrong spine makes the cover "
-    "the wrong size.":
-        {"ar": "<b>\u0643\u0639\u0628 \u062e\u0627\u0637\u0626:</b> "
-               "\u0627\u0644\u062f\u0627\u062e\u0644\u064a \u0627\u0644\u0645\u0644\u0648\u0651\u0646 "
-               "\u064a\u0633\u062a\u062e\u062f\u0645 0.002347 \u0628\u0648\u0635\u0629 "
-               "\u0644\u0643\u0644 \u0635\u0641\u062d\u0629\u060c \u0648\u0627\u0644\u062d\u0628\u0631 "
-               "\u0627\u0644\u0623\u0633\u0648\u062f 0.002252 \u0628\u0648\u0635\u0629 "
-               "\u2014 \u0648\u0643\u0639\u0628 \u062e\u0627\u0637\u0626 \u064a\u062c\u0639\u0644 "
-               "\u0627\u0644\u063a\u0644\u0627\u0641 \u0628\u0627\u0644\u0645\u0642\u0627\u0633 "
-               "\u0627\u0644\u062e\u0627\u0637\u0626."},
     "<b>Margins &amp; gutter:</b> content too close to the edge, or "
     "colour in the gutter where no bleed is allowed.":
         {"ar": "<b>\u0627\u0644\u0647\u0648\u0627\u0645\u0634 \u0648\u0627\u0644\u0640 "
@@ -1090,6 +1079,21 @@ STRINGS = {
         {"ar": "\u0627\u0644\u0623\u0633\u0648\u0623"},
     "PASS":
         {"ar": "\u0646\u0627\u062c\u062d"},
+    # ---- v1.8.3 maintenance fixes ----
+    'Premium color':
+        {"ar": "\u0644\u0648\u0646 \u0641\u0627\u062e\u0631"},
+    'Groundwood paper':
+        {"ar": "\u0648\u0631\u0642 \u062c\u0631\u0627\u0648\u0646\u062f \u0648\u0648\u062f"},
+    "Enter the book's page count — the spine width depends on it. Leave blank and 110 is assumed (the report will say so).":
+        {"ar": "\u0623\u062f\u062e\u0644 \u0639\u062f\u062f \u0635\u0641\u062d\u0627\u062a \u0627\u0644\u0643\u062a\u0627\u0628 \u2014 \u0639\u0631\u0636 \u0627\u0644\u0643\u0639\u0628 \u064a\u0639\u062a\u0645\u062f \u0639\u0644\u064a\u0647. \u0627\u062a\u0631\u0643\u0647 \u0641\u0627\u0631\u063a\u064b\u0627 \u0648\u0633\u064a\u064f\u0641\u062a\u0631\u0636 110 \u0635\u0641\u062d\u0627\u062a (\u0648\u0633\u064a\u0630\u0643\u0631 \u0627\u0644\u062a\u0642\u0631\u064a\u0631 \u0630\u0644\u0643)."},
+    'The spine width depends on the exact page count.':
+        {"ar": "\u0639\u0631\u0636 \u0627\u0644\u0643\u0639\u0628 \u064a\u0639\u062a\u0645\u062f \u0639\u0644\u0649 \u0639\u062f\u062f \u0627\u0644\u0635\u0641\u062d\u0627\u062a \u0627\u0644\u062f\u0642\u064a\u0642."},
+    'How the book will be printed. The cover spine is sized from this choice. Standard color needs at least 72 pages.':
+        {"ar": "\u0643\u064a\u0641 \u0633\u064a\u064f\u0637\u0628\u0639 \u0627\u0644\u0643\u062a\u0627\u0628. \u064a\u064f\u062d\u0633\u0628 \u0639\u0631\u0636 \u0643\u0639\u0628 \u0627\u0644\u063a\u0644\u0627\u0641 \u0645\u0646 \u0647\u0630\u0627 \u0627\u0644\u0627\u062e\u062a\u064a\u0627\u0631. \u0627\u0644\u0644\u0648\u0646 \u0627\u0644\u0639\u0627\u062f\u064a \u064a\u062d\u062a\u0627\u062c 72 \u0635\u0641\u062d\u0629 \u0639\u0644\u0649 \u0627\u0644\u0623\u0642\u0644."},
+    'Colour interiors print on white paper only.':
+        {"ar": "\u0627\u0644\u062f\u0627\u062e\u0644\u064a \u0627\u0644\u0645\u0644\u0648\u0646 \u064a\u064f\u0637\u0628\u0639 \u0639\u0644\u0649 \u0648\u0631\u0642 \u0623\u0628\u064a\u0636 \u0641\u0642\u0637."},
+    '<b>Wrong spine:</b> premium colour uses 0.002347″/page, standard colour and black ink 0.002252″ — a wrong spine makes the cover the wrong size.':
+        {"ar": "<b>\u0643\u0639\u0628 \u062e\u0627\u0637\u0626:</b> \u0627\u0644\u0644\u0648\u0646 \u0627\u0644\u0641\u0627\u062e\u0631 \u064a\u0633\u062a\u062e\u062f\u0645 0.002347 \u0628\u0648\u0635\u0629/\u0635\u0641\u062d\u0629\u060c \u0648\u0627\u0644\u0644\u0648\u0646 \u0627\u0644\u0639\u0627\u062f\u064a \u0648\u0627\u0644\u062d\u0628\u0631 \u0627\u0644\u0623\u0633\u0648\u062f 0.002252 \u0628\u0648\u0635\u0629 \u2014 \u0627\u0644\u0643\u0639\u0628 \u0627\u0644\u062e\u0627\u0637\u0626 \u064a\u062c\u0639\u0644 \u0645\u0642\u0627\u0633 \u0627\u0644\u063a\u0644\u0627\u0641 \u062e\u0627\u0637\u0626\u064b\u0627."},
 }
 
 

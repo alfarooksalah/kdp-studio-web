@@ -4,7 +4,7 @@
 and/or a cover PDF and returns a structured report. The pixel audit
 implements the lessons of the Brain Games bleed rejections (Nov 2026):
 colour must continue across the trim line into the bleed zone on every
-edge where it touches, and the gutter strip must stay white.
+edge where it touches.
 
 Amazon's own review is always the final word — a PASS here means the
 file matches KDP's *written* rules, not that Amazon will accept it.
@@ -70,13 +70,54 @@ def _content_boxes(page):
     return boxes
 
 
+def _text_boxes(page):
+    """Text spans only — raster art is not text and must not be
+    judged by text rules (fold lines, barcode area, safe zone)."""
+    return [b for b in _content_boxes(page) if b[1] is not None]
+
+
+def _ink_box(page, bbox, render_cache):
+    """The bbox of the actual ink inside an image box, or None when
+    the image is all white there. Margins are measured on ink, not
+    on the image rectangle: a picture with a white background that
+    reaches the page edge is not a margin violation (v1.8.3).
+    render_cache holds one 72-dpi render of the page."""
+    if "arr" not in render_cache:
+        pix = page.get_pixmap(dpi=72)
+        arr = np.frombuffer(pix.samples, dtype=np.uint8).reshape(
+            pix.height, pix.width, pix.n)
+        if pix.n == 4:
+            arr = arr[:, :, :3]
+        render_cache["arr"] = arr
+        render_cache["scale"] = pix.width / page.rect.width
+    arr, scale = render_cache["arr"], render_cache["scale"]
+    x0 = max(0, int(bbox[0] * scale))
+    y0 = max(0, int(bbox[1] * scale))
+    x1 = min(arr.shape[1], int(round(bbox[2] * scale)))
+    y1 = min(arr.shape[0], int(round(bbox[3] * scale)))
+    if x1 <= x0 or y1 <= y0:
+        return None
+    crop = arr[y0:y1, x0:x1]
+    nonwhite = crop.min(axis=2) < 242
+    if not nonwhite.any():
+        return None
+    rows = np.where(nonwhite.any(axis=1))[0]
+    cols = np.where(nonwhite.any(axis=0))[0]
+    return ((x0 + cols[0]) / scale, (y0 + rows[0]) / scale,
+            (x0 + cols[-1] + 1) / scale, (y0 + rows[-1] + 1) / scale)
+
+
 # ------------------------------------------------------------- pixel audit
 def bleed_audit(pdf_path, trim_w_in=8.5, trim_h_in=11.0, dpi=150):
-    """Pixel-level bleed + gutter audit of a BLEED interior PDF.
+    """Pixel-level bleed audit of a BLEED interior PDF.
 
     Returns a list of (page_no, issue) — empty means every page passed.
-    Rule: where colour touches a trim edge it must continue into the bleed
-    zone with the same colour; the gutter strip must be white.
+    Rule: where colour touches a trim edge it must continue into the
+    bleed zone with the same colour. (There is no bleed zone on the
+    gutter side, so nothing is audited there; the gutter margin is
+    covered by the margin check. An earlier version claimed a
+    "gutter strip" audit over a zero-width strip that never fired —
+    removed in v1.8.3 so the report only claims what it checked.)
     """
     if fitz is None:
         raise RuntimeError("PyMuPDF is required (pip install pymupdf)")
@@ -88,6 +129,17 @@ def bleed_audit(pdf_path, trim_w_in=8.5, trim_h_in=11.0, dpi=150):
     for i, page in enumerate(doc):
         pno = i + 1
         odd = (pno % 2 == 1)
+        # Guard: a trim-sized page has no bleed area to audit. Say so
+        # plainly instead of indexing outside the render.
+        exp_w = (trim_w_in + rules.BLEED_IN) * 72
+        exp_h = (trim_h_in + 2 * rules.BLEED_IN) * 72
+        if abs(page.rect.width - exp_w) > 2 or abs(page.rect.height - exp_h) > 2:
+            issues.append((pno, "page is not bleed-sized "
+                                f"({page.rect.width:.0f}x{page.rect.height:.0f} pt, "
+                                f"expected {exp_w:.0f}x{exp_h:.0f} pt) — "
+                                "no bleed area to audit; this file has "
+                                "no bleed"))
+            continue
         pix = page.get_pixmap(dpi=dpi)
         arr = np.frombuffer(pix.samples, dtype=np.uint8).reshape(
             pix.height, pix.width, pix.n)
@@ -100,11 +152,6 @@ def bleed_audit(pdf_path, trim_w_in=8.5, trim_h_in=11.0, dpi=150):
         y1 = y0 + trim_h_px
         nonwhite = arr.min(axis=2) < 242
 
-        # gutter strip must be white (odd: left, even: right)
-        gut = nonwhite[:, 0:x0] if odd else nonwhite[:, x1:]
-        if gut.size and gut.any():
-            issues.append((pno, f"gutter not white "
-                                f"({int(gut.sum())} coloured px)"))
         # top edge: inside row vs bleed-zone row
         for edge, inside, outside in (
                 ("top", nonwhite[y0, x0:x1], nonwhite[y0 - 1, x0:x1]),
@@ -147,13 +194,28 @@ def check_interior(pdf_path, trim_w=8.5, trim_h=11.0, pages=None,
         res.append(_result("FAIL", f"page count is {n}, expected {pages}"))
     else:
         res.append(_result("PASS", f"page count {n}"))
+    # Page-count limits depend on trim + ink + paper (v1.8.3): an
+    # 8.5x11 black-ink book stops at 590 pages, standard colour
+    # starts at 72 — "24-828" alone lets both through to a late
+    # Amazon rejection.
+    problem = rules.page_count_problem(n, trim_w, trim_h, ink, paper)
+    if problem:
+        res.append(_result("FAIL", problem))
+    else:
+        lo, hi = rules.page_limits(trim_w, trim_h, ink, paper)
+        res.append(_result("PASS", f"page count {n} is inside KDP's "
+                                   f"{lo}-{hi} range for this trim/ink/paper"))
     exp_w, exp_h = ((trim_w + rules.BLEED_IN) * 72, (trim_h + 2 * rules.BLEED_IN) * 72) \
         if bleed else (trim_w * 72, trim_h * 72)
     bad_size = [i + 1 for i, p in enumerate(doc)
-                if abs(p.rect.width - exp_w) > 1 or abs(p.rect.height - exp_h) > 1]
+                if abs(p.rect.width - exp_w) > 0.1
+                or abs(p.rect.height - exp_h) > 0.1]
     if bad_size:
-        res.append(_result("FAIL", f"wrong page size on pages {bad_size[:8]} "
-                                   f"(expected {exp_w:.0f}x{exp_h:.0f} pt)"))
+        p0 = doc[bad_size[0] - 1]
+        res.append(_result("FAIL", f"wrong page size on pages {bad_size[:8]}: "
+                                   f"measured {p0.rect.width:.1f}x"
+                                   f"{p0.rect.height:.1f} pt, expected "
+                                   f"{exp_w:.1f}x{exp_h:.1f} pt"))
     else:
         res.append(_result("PASS", f"all pages {exp_w:.0f}x{exp_h:.0f} pt"))
     gutter, outside = rules.gutter_for(n, bleed)
@@ -166,19 +228,28 @@ def check_interior(pdf_path, trim_w=8.5, trim_h=11.0, pages=None,
         for d in _image_dpis(page):
             min_dpi = min(min_dpi, d)
         odd = (pno % 2 == 1)
+        render_cache = {}
         # inside (gutter) edge is left on odd pages, right on even pages
         for bbox, fsize, _txt in _content_boxes(page):
             x0, y0, x1, y1 = bbox
             # Bleed art (fixed 27 Nov 2026): in a bleed book, an image that
             # touches a page edge is *meant* to bleed past the trim line —
             # it is not a margin violation. The pixel audit below checks
-            # the bleed/gutter instead (gutter must stay white). Text is
-            # always margin-checked. Without this skip, every image-only
-            # bleed interior failed the margin check on all pages.
+            # the bleed instead. Text is always margin-checked. Without
+            # this skip, every image-only bleed interior failed the
+            # margin check on all pages.
             if bleed and fsize is None:
                 if (x0 <= 1 or y0 <= 1 or x1 >= page.rect.width - 1
                         or y1 >= page.rect.height - 1):
                     continue
+            if fsize is None:
+                # Measure the ink, not the image rectangle (v1.8.3):
+                # white background inside the image box is not
+                # content. An all-white image has no ink to check.
+                ink_box = _ink_box(page, bbox, render_cache)
+                if ink_box is None:
+                    continue
+                x0, y0, x1, y1 = ink_box
             if fsize:
                 min_font = min(min_font, fsize)
             inside_gap = (x0 / 72.0) if odd else ((page.rect.width - x1) / 72.0)
@@ -189,14 +260,20 @@ def check_interior(pdf_path, trim_w=8.5, trim_h=11.0, pages=None,
                 margin_fail.append(pno)
             elif worst < 0.40:
                 margin_warn.append(pno)
+    # Small fonts / low DPI are WARN, not FAIL (v1.8.3): KDP
+    # recommends 7 pt / 300 DPI but does not reject on them alone.
     if min_font < rules.MIN_FONT_PT:
-        res.append(_result("FAIL", f"smallest font is {min_font:.1f} pt, "
-                                   f"minimum {rules.MIN_FONT_PT} pt"))
+        res.append(_result("WARN", f"smallest font is {min_font:.1f} pt — "
+                                   f"KDP recommends at least "
+                                   f"{rules.MIN_FONT_PT} pt; smaller text "
+                                   "may print poorly"))
     else:
         res.append(_result("PASS", f"smallest font {min_font:.1f} pt"))
     if min_dpi < rules.MIN_DPI:
-        res.append(_result("FAIL", f"lowest effective image DPI is "
-                                   f"{min_dpi:.0f}, minimum {rules.MIN_DPI}"))
+        res.append(_result("WARN", f"lowest effective image DPI is "
+                                   f"{min_dpi:.0f} — KDP recommends "
+                                   f"{rules.MIN_DPI} DPI; lower may "
+                                   "print blurry"))
     elif min_dpi < 9999:
         res.append(_result("PASS", f"lowest effective image DPI {min_dpi:.0f}"))
     if unembedded:
@@ -217,79 +294,117 @@ def check_interior(pdf_path, trim_w=8.5, trim_h=11.0, pages=None,
         audit = bleed_audit(pdf_path, trim_w, trim_h)
         if audit:
             pages_hit = sorted(set(p for p, _ in audit))
-            res.append(_result("FAIL", f"bleed/gutter pixel audit: "
+            res.append(_result("FAIL", f"bleed pixel audit: "
                                        f"{len(audit)} issues on pages "
                                        f"{pages_hit[:10]}"))
             for pno, msg in audit[:6]:
                 res.append(_result("FAIL", f"  p{pno}: {msg}"))
         else:
-            res.append(_result("PASS", "bleed/gutter pixel audit: "
+            res.append(_result("PASS", "bleed pixel audit: "
                                        "0 issues on all pages"))
     return res
 
 
 # --------------------------------------------------------------- cover check
-def check_cover(pdf_path, trim_w=8.5, trim_h=11.0, pages=110,
-                ink="black", paper="white", spine_text=True):
-    """Full cover review. Returns a list of result dicts."""
+def check_cover(pdf_path, trim_w=8.5, trim_h=11.0, pages=None,
+                ink="black", paper="white", spine_text=None):
+    """Full cover review. Returns a list of result dicts.
+
+    pages=None means "not told": 110 is assumed for the size math and
+    the assumption is announced as a WARN, never silent. Spine text
+    is DETECTED from the file's text layer (v1.8.3) instead of being
+    assumed from the spine_text flag, which is kept only for
+    backward compatibility and no longer decides anything.
+    """
     if fitz is None:
         raise RuntimeError("PyMuPDF is required (pip install pymupdf)")
     res = []
-    exp_w, exp_h, spine_pt = rules.cover_dimensions_pt(
-        trim_w, trim_h, pages, ink, paper)
+    assumed = pages is None
+    if assumed:
+        pages = 110
+        res.append(_result("WARN", "page count not given — assuming "
+                                   "110 pages for the spine math; enter "
+                                   "the real page count for an exact "
+                                   "check"))
+    problem = rules.page_count_problem(pages, trim_w, trim_h, ink, paper)
+    if problem:
+        res.append(_result("FAIL", problem))
+    try:
+        exp_w, exp_h, spine_pt = rules.cover_dimensions_pt(
+            trim_w, trim_h, pages, ink, paper)
+    except ValueError as e:
+        res.append(_result("FAIL", str(e)))
+        return res
     doc = fitz.open(pdf_path)
     if len(doc) != 1:
         res.append(_result("FAIL", f"cover PDF has {len(doc)} pages, "
                                    "must be exactly 1"))
         return res
     page = doc[0]
-    if abs(page.rect.width - exp_w) > 1 or abs(page.rect.height - exp_h) > 1:
-        res.append(_result("FAIL", f"cover size is {page.rect.width:.1f}x"
+    if abs(page.rect.width - exp_w) > 0.1 or abs(page.rect.height - exp_h) > 0.1:
+        res.append(_result("FAIL", f"cover size measured "
+                                   f"{page.rect.width:.1f}x"
                                    f"{page.rect.height:.1f} pt, expected "
                                    f"{exp_w:.1f}x{exp_h:.1f} pt "
                                    f"(spine {spine_pt/72:.4f}\")"))
     else:
         res.append(_result("PASS", f"cover size {exp_w:.1f}x{exp_h:.1f} pt, "
                                    f"spine {spine_pt/72:.4f}\""))
-    if pages < rules.SPINE_TEXT_MIN_PAGES and spine_text:
-        res.append(_result("FAIL", f"spine text on a {pages}-page book — "
-                                   "KDP allows spine text only above "
-                                   f"{rules.SPINE_TEXT_MIN_PAGES - 1} pages"))
     # spine fold lines (points from the left edge of the cover)
     b = rules.BLEED_IN * 72
     fold_left = b + trim_w * 72
     fold_right = fold_left + spine_pt
     clear = rules.SPINE_TEXT_CLEARANCE_IN * 72
+    text_boxes = _text_boxes(page)
+    # Spine text = text whose centre sits inside the spine band.
+    spine_texts = [txt for (x0, _y0, x1, _y1), _fs, txt in text_boxes
+                   if fold_left <= (x0 + x1) / 2 <= fold_right
+                   and txt.strip()]
+    if spine_texts and pages < rules.SPINE_TEXT_MIN_PAGES:
+        res.append(_result("FAIL", f"spine text detected on a "
+                                   f"{pages}-page book — KDP allows "
+                                   "spine text only above "
+                                   f"{rules.SPINE_TEXT_MIN_PAGES - 1} "
+                                   f"pages: {spine_texts[:2]}"))
+    elif spine_texts:
+        res.append(_result("PASS", "spine text detected and allowed "
+                                   f"({pages} pages)"))
+    else:
+        res.append(_result("PASS", "no spine text detected in the file"))
     crossing = []
-    for bbox, _fs, txt in _content_boxes(page):
+    for bbox, _fs, txt in text_boxes:
         x0, _y0, x1, _y1 = bbox
         if x0 < fold_right + clear and x1 > fold_left - clear:
-            if x0 < fold_left + clear or x1 > fold_right - clear:
-                # text inside the spine band but too close to a fold line,
-                # or text crossing a fold line
-                if not (fold_left + clear <= x0 and x1 <= fold_right - clear):
-                    crossing.append(txt)
+            if not (fold_left + clear <= x0 and x1 <= fold_right - clear):
+                # text inside the spine band but too close to a fold
+                # line, or text crossing a fold line. Raster art is
+                # excluded: a full-bleed background image crossing
+                # the fold is normal cover design, not text.
+                crossing.append(txt)
     if crossing:
         res.append(_result("FAIL", "text too close to / crossing a spine "
                                    f"fold line: {crossing[:3]}"))
     else:
         res.append(_result("PASS", "spine text clearances OK"))
-    # barcode box: lower-right of the back cover, 2x1.2", must be white/empty
+    # Barcode area: lower-right of the back cover, 2x1.2". KDP
+    # prints the barcode over any background — the area only has to
+    # be free of TEXT; a coloured/tinted background is fine (v1.8.3;
+    # before, a non-white background failed wrongly).
     bw, bh = rules.BARCODE_W_IN * 72, rules.BARCODE_H_IN * 72
     bx0 = b + trim_w * 72 - 0.25 * 72 - bw
     by0 = page.rect.height - b - 0.25 * 72 - bh
     barcode_rect = fitz.Rect(bx0, by0, bx0 + bw, by0 + bh)
-    pix = page.get_pixmap(dpi=72, clip=barcode_rect)
-    arr = np.frombuffer(pix.samples, dtype=np.uint8)
-    mean_white = arr.mean() if arr.size else 0
-    text_in_box = [t for bb, _fs, t in _content_boxes(page)
-                   if fitz.Rect(bb).intersects(barcode_rect)]
-    if mean_white < 248 or text_in_box:
-        res.append(_result("FAIL", "barcode box is not clear white/empty"))
+    text_in_box = [t for bb, _fs, t in text_boxes
+                   if fitz.Rect(bb).intersects(barcode_rect) and t.strip()]
+    if text_in_box:
+        res.append(_result("FAIL", "text inside the 2x1.2\" barcode "
+                                   f"area: {text_in_box[:3]} — KDP "
+                                   "prints the barcode there"))
     else:
-        res.append(_result("PASS", "barcode box 2x1.2\" clear white/empty"))
+        res.append(_result("PASS", "barcode area 2x1.2\" free of text "
+                                   "(background tint is allowed)"))
     # safe zone: no text within 0.25" of any outer edge
-    edge_text = [t for bb, _fs, t in _content_boxes(page)
+    edge_text = [t for bb, _fs, t in text_boxes
                  if bb[0] < 18 or bb[1] < 18
                  or bb[2] > page.rect.width - 18
                  or bb[3] > page.rect.height - 18]

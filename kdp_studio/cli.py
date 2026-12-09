@@ -56,11 +56,13 @@ def cmd_cover_calc(args):
 
 
 def cmd_royalty(args):
+    trim_w, trim_h = _parse_trim(args.trim)
     roy, cost, note = rules.print_royalty_usd(
-        args.price, args.pages, ink=args.ink)
+        args.price, args.pages, ink=args.ink, trim_w=trim_w,
+        trim_h=trim_h, paper=args.paper)
     print(f"Price: ${args.price:.2f}   Printing: ${cost:.2f} ({note})")
     print(f"Royalty: ${roy:.2f} per copy")
-    if args.ink == "color" and args.price < 14.99:
+    if args.ink in ("color", "premium") and args.price < 14.99:
         print("WARNING: a color book priced under $14.99 earns very little.")
     return 0
 
@@ -90,7 +92,7 @@ def main(argv=None):
     c.add_argument("--interior", required=True)
     c.add_argument("--trim", default="8.5x11")
     c.add_argument("--pages", type=int, required=True)
-    c.add_argument("--ink", default="black", choices=["black", "color"])
+    c.add_argument("--ink", default="black", choices=["black", "color", "premium"])
     c.add_argument("--paper", default="white")
     c.add_argument("--bleed", action="store_true")
     c.set_defaults(func=cmd_check)
@@ -99,21 +101,23 @@ def main(argv=None):
     c.add_argument("cover")
     c.add_argument("--trim", default="8.5x11")
     c.add_argument("--pages", type=int, required=True)
-    c.add_argument("--ink", default="black", choices=["black", "color"])
+    c.add_argument("--ink", default="black", choices=["black", "color", "premium"])
     c.add_argument("--paper", default="white")
     c.set_defaults(func=cmd_check_cover)
 
     c = sub.add_parser("cover-calc", help="compute cover dimensions")
     c.add_argument("--trim", default="8.5x11")
     c.add_argument("--pages", type=int, required=True)
-    c.add_argument("--ink", default="black", choices=["black", "color"])
+    c.add_argument("--ink", default="black", choices=["black", "color", "premium"])
     c.add_argument("--paper", default="white")
     c.set_defaults(func=cmd_cover_calc)
 
     c = sub.add_parser("royalty", help="printing cost + royalty")
     c.add_argument("--price", type=float, required=True)
     c.add_argument("--pages", type=int, required=True)
-    c.add_argument("--ink", default="black", choices=["black", "color"])
+    c.add_argument("--ink", default="black", choices=["black", "color", "premium"])
+    c.add_argument("--paper", default="white")
+    c.add_argument("--trim", default="8.5x11")
     c.set_defaults(func=cmd_royalty)
 
     c = sub.add_parser("fix-bleed", help="rebuild a trim PDF as bleed (v5)")

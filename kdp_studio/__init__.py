@@ -26,4 +26,4 @@ Modules:
 Visual references live in ~/workspace/kdp-studio/references/ with a
 CATALOG.md describing each one (style, palette, layout, lesson).
 """
-__version__ = "1.8.2"
+__version__ = "1.8.3"

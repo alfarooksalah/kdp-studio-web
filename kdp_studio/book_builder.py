@@ -30,14 +30,16 @@ from reportlab.pdfbase.pdfmetrics import stringWidth
 from reportlab.pdfgen import canvas as rl_canvas
 
 from . import cover as cover_mod
-from . import puzzles
+from . import puzzles, rules
 from .puzzles import (
     draw_crossword_clues, draw_crossword_grid, draw_maze,
     draw_sudoku_grid, draw_word_search_grid, wrap_text,
 )
 
 MIN_PAGES = 24
-MAX_PAGES = 828  # KDP black-ink paperback maximum
+# Kept for compatibility; the real maximum depends on trim + ink +
+# paper (8.5x11 black ink stops at 590) — see rules.page_limits().
+MAX_PAGES = 828
 FRONT_MATTER_PAGES = 4  # title, copyright, contents, how to play
 MAX_PER_TYPE = 100  # v1.6: big books (100-300+ puzzles) need room
 
@@ -142,7 +144,7 @@ def _answer_pages(counts):
 
 # --------------------------------------------------------------------- plan
 def plan_book(title="My Puzzle Book", subtitle="", author="PLAYFULINK",
-              trim_w=8.5, trim_h=11.0,
+              trim_w=8.5, trim_h=11.0, ink="black", paper="white",
               sudoku=10, crossword=10, word_search=10, maze=10,
               cryptogram=0, kakuro=0, word_scramble=0, bingo=0,
               sudoku_difficulty="medium", maze_difficulty="medium",
@@ -154,8 +156,19 @@ def plan_book(title="My Puzzle Book", subtitle="", author="PLAYFULINK",
 
     Returns a plan dict with the generated puzzle data, section start
     pages, answer-key start page and total page count. Raises
-    ValueError if the mix cannot reach the KDP 24-page minimum.
+    ValueError if the mix cannot reach the KDP page minimum for the
+    chosen trim/ink/paper, or exceeds its maximum (v1.8.3: limits
+    are per trim+ink+paper — 8.5x11 black ink stops at 590 pages,
+    standard colour starts at 72). ink/paper choose how the book
+    will be PRINTED; the cover spine is sized from them.
     """
+    ink = rules.normalize_ink(ink)
+    paper = (paper or "white").strip().lower()
+    limits = rules.page_limits(trim_w, trim_h, ink, paper)
+    if limits is None:
+        raise ValueError(rules.page_count_problem(
+            MIN_PAGES, trim_w, trim_h, ink, paper))
+    min_pages, max_pages = limits
     counts = {
         "sudoku": _clamp_count(sudoku),
         "crossword": _clamp_count(crossword),
@@ -173,18 +186,20 @@ def plan_book(title="My Puzzle Book", subtitle="", author="PLAYFULINK",
             "puzzle type.")
     ans_pages = _answer_pages(counts)
     total_pages = FRONT_MATTER_PAGES + total_puzzles + sum(ans_pages.values())
-    if total_pages < MIN_PAGES:
-        need = MIN_PAGES - total_pages  # each added puzzle adds >= 1 page
+    if total_pages < min_pages:
+        need = min_pages - total_pages  # each added puzzle adds >= 1 page
         raise ValueError(
             f"Your book would have only {total_pages} pages — KDP "
-            f"paperbacks need at least {MIN_PAGES} pages. Add at least "
-            f"{need} more puzzle(s) (raise any puzzle count above) and "
-            "try again. A book under 24 pages cannot be uploaded to KDP.")
-    if total_pages > MAX_PAGES:
+            f"needs at least {min_pages} pages for "
+            f"{rules.INK_LABELS[ink]} on {paper} paper at "
+            f"{trim_w:g}x{trim_h:g} in. Add at least {need} more "
+            "puzzle(s) (raise any puzzle count above) and try again.")
+    if total_pages > max_pages:
         raise ValueError(
-            f"Your book would have {total_pages} pages — KDP black-ink "
-            f"paperbacks allow at most {MAX_PAGES} pages. Lower the "
-            "puzzle counts and try again.")
+            f"Your book would have {total_pages} pages — KDP allows "
+            f"at most {max_pages} pages for {rules.INK_LABELS[ink]} "
+            f"on {paper} paper at {trim_w:g}x{trim_h:g} in. Lower "
+            "the puzzle counts and try again.")
     rng = random.Random(seed) if seed is not None else random.Random()
     data = {}
     if counts["sudoku"]:
@@ -247,6 +262,7 @@ def plan_book(title="My Puzzle Book", subtitle="", author="PLAYFULINK",
         "subtitle": (subtitle or "").strip(),
         "author": (author or "PLAYFULINK").strip(),
         "trim_w": float(trim_w), "trim_h": float(trim_h),
+        "ink": ink, "paper": paper,
         "counts": counts, "data": data,
         "sections": sections, "answer_sections": answer_sections,
         "answer_key_start": answer_key_start,
@@ -749,7 +765,7 @@ def build_cover_pdf(plan, out_path, back_text="", cover_theme="auto",
         sample = (panel_type, data[0]) if data else None
     return cover_mod.build_book_cover(
         out_path, plan["trim_w"], plan["trim_h"], plan["total_pages"],
-        ink="black", paper="white",
+        ink=plan.get("ink", "black"), paper=plan.get("paper", "white"),
         title=plan["title"], subtitle=plan["subtitle"],
         author=plan["author"],
         back_text=back_text or DEFAULT_BACK_TEXT,
@@ -774,6 +790,7 @@ def build_book(interior_path, cover_path, back_text="", **kwargs):
     return {
         "title": plan["title"], "author": plan["author"],
         "trim": f"{plan['trim_w']}x{plan['trim_h']}",
+        "ink": plan.get("ink", "black"), "paper": plan.get("paper", "white"),
         "total_pages": plan["total_pages"],
         "interior_path": interior_path, "cover_path": cover_path,
         "spine_text_drawn": spine_drawn,

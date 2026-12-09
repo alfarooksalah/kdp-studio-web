@@ -74,8 +74,10 @@ JOBS_DIR = os.path.join(BASE, "jobs")
 os.makedirs(JOBS_DIR, exist_ok=True)
 
 TRIM_CHOICES = ["8.5x11", "8.5x8.5", "6x9", "5.5x8.5", "7x10"]
-INK_CHOICES = [("black", "Black ink"), ("color", "Standard color")]
-PAPER_CHOICES = [("white", "White paper"), ("cream", "Cream paper")]
+INK_CHOICES = [("black", "Black ink"), ("color", "Standard color"),
+               ("premium", "Premium color")]
+PAPER_CHOICES = [("white", "White paper"), ("cream", "Cream paper"),
+                 ("groundwood", "Groundwood paper")]
 
 
 # ------------------------------------------------------------------ helpers
@@ -131,12 +133,14 @@ def norm(results):
     return out
 
 
-def common_fields(pages_default="110", bleed=False):
+def common_fields(pages_default="110", bleed=False, pages_help=None,
+                  pages_required=False):
     fields = [
         {"name": "trim", "label": "Trim size", "type": "select",
          "options": [(t, f"{t} in") for t in TRIM_CHOICES], "default": "8.5x11"},
         {"name": "pages", "label": "Page count", "type": "number",
-         "default": pages_default, "help": "Leave blank to use the PDF's actual page count."},
+         "default": pages_default, "required": pages_required,
+         "help": pages_help or "Leave blank to use the PDF's actual page count."},
         {"name": "ink", "label": "Interior ink", "type": "select",
          "options": INK_CHOICES, "default": "black"},
         {"name": "paper", "label": "Paper", "type": "select",
@@ -227,15 +231,21 @@ def check_interior():
 @app.route("/check-cover", methods=["GET", "POST"])
 def check_cover():
     fields = [{"name": "cover", "label": "Cover PDF (1 page)", "type": "file", "required": True}] \
-        + common_fields()
+        + common_fields(
+            pages_default="",
+            pages_help="Enter the book's page count — the spine width "
+                       "depends on it. Leave blank and 110 is assumed "
+                       "(the report will say so).")
     if request.method == "POST":
         try:
             path = save_upload("cover")
             if not path:
                 raise ValueError("Please choose a cover PDF to upload.")
             trim_w, trim_h = parse_trim(request.form.get("trim", "8.5x11"))
+            pages = request.form.get("pages") or None
             results = verify.check_cover(
-                path, trim_w, trim_h, pages=int(request.form.get("pages") or 110),
+                path, trim_w, trim_h,
+                pages=int(pages) if pages else None,
                 ink=request.form.get("ink", "black"),
                 paper=request.form.get("paper", "white"))
             os.remove(path)
@@ -255,11 +265,16 @@ def check_cover():
 
 @app.route("/cover-calc", methods=["GET", "POST"])
 def cover_calc():
-    fields = common_fields()
+    fields = common_fields(
+        pages_default="", pages_required=True,
+        pages_help="The spine width depends on the exact page count.")
     if request.method == "POST":
         try:
             trim_w, trim_h = parse_trim(request.form.get("trim", "8.5x11"))
-            pages = int(request.form.get("pages") or 110)
+            if not request.form.get("pages"):
+                raise ValueError("Please enter the page count — the "
+                                 "spine width depends on it.")
+            pages = int(request.form.get("pages"))
             ink = request.form.get("ink", "black")
             paper = request.form.get("paper", "white")
             w, h, spine_pt, spine_in = cover_mod.dimensions(trim_w, trim_h, pages, ink, paper)
@@ -272,10 +287,17 @@ def cover_calc():
                 ("Spine text allowed", "Yes" if pages >= rules.SPINE_TEXT_MIN_PAGES
                  else f"No — spine text needs {rules.SPINE_TEXT_MIN_PAGES}+ pages"),
             ]
+            results = [{"level": "PASS", "message": f"{k}: {v}"}
+                       for k, v in rows]
+            problem = rules.page_count_problem(pages, trim_w, trim_h,
+                                               ink, paper)
+            if problem:
+                results.append({"level": "FAIL", "message": problem})
+            fails, warns, _v = verdict_of(results)
             return render_template("report.html", title="Cover dimensions",
-                                   results=[{"level": "PASS", "message": f"{k}: {v}"}
-                                            for k, v in rows],
-                                   fails=0, warns=0, verdict="CALCULATED")
+                                   results=results,
+                                   fails=fails, warns=warns,
+                                   verdict="CALCULATED")
         except Exception as e:
             return render_template("form.html", title="Cover calculator",
                                    action=url_for("cover_calc"), fields=fields,
@@ -292,6 +314,8 @@ def royalty():
         {"name": "pages", "label": "Page count", "type": "number", "default": "110"},
         {"name": "ink", "label": "Interior ink", "type": "select",
          "options": INK_CHOICES, "default": "color"},
+        {"name": "paper", "label": "Paper", "type": "select",
+         "options": PAPER_CHOICES, "default": "white"},
         {"name": "trim", "label": "Trim size", "type": "select",
          "options": [(t, f"{t} in") for t in TRIM_CHOICES], "default": "8.5x11"},
     ]
@@ -300,16 +324,23 @@ def royalty():
             price = float(request.form.get("price"))
             pages = int(request.form.get("pages") or 110)
             ink = request.form.get("ink", "black")
-            trim_w, _ = parse_trim(request.form.get("trim", "8.5x11"))
-            roy, cost, note = rules.print_royalty_usd(price, pages, ink=ink, trim_w=trim_w)
+            paper = request.form.get("paper", "white")
+            trim_w, trim_h = parse_trim(request.form.get("trim", "8.5x11"))
+            roy, cost, note = rules.print_royalty_usd(
+                price, pages, ink=ink, trim_w=trim_w, trim_h=trim_h,
+                paper=paper)
             rows = [
                 ("List price", f"${price:.2f}"),
                 ("Printing cost", f"${cost:.2f} ({note})"),
                 ("Royalty per copy", f"${roy:.2f}"),
                 ("Royalty rate", "60%" if price >= 9.99 else "50% (US print, from 10 Jun 2025)"),
             ]
-            if ink == "color" and price < 14.99:
+            if ink in ("color", "premium") and price < 14.99:
                 rows.append(("Warning", "A color book priced under $14.99 earns very little."))
+            problem = rules.page_count_problem(pages, trim_w, trim_h,
+                                               ink, paper)
+            if problem:
+                rows.append(("Warning", problem))
             return render_template("report.html", title="Printing cost & royalty",
                                    results=[{"level": "PASS", "message": f"{k}: {v}"}
                                             for k, v in rows],
@@ -401,7 +432,9 @@ def fix_bleed():
 
 @app.route("/cover-template", methods=["GET", "POST"])
 def cover_template():
-    fields = common_fields() + [
+    fields = common_fields(
+        pages_default="", pages_required=True,
+        pages_help="The spine width depends on the exact page count.") + [
         {"name": "title", "label": "Book title (for the spine)", "type": "text"},
         {"name": "author", "label": "Author (for the spine)", "type": "text"},
         {"name": "back_text", "label": "Back-cover text", "type": "textarea"},
@@ -409,7 +442,10 @@ def cover_template():
     if request.method == "POST":
         try:
             trim_w, trim_h = parse_trim(request.form.get("trim", "8.5x11"))
-            pages = int(request.form.get("pages") or 110)
+            if not request.form.get("pages"):
+                raise ValueError("Please enter the page count — the "
+                                 "spine width depends on it.")
+            pages = int(request.form.get("pages"))
             ink = request.form.get("ink", "black")
             paper = request.form.get("paper", "white")
             token = uuid.uuid4().hex[:12]
@@ -689,6 +725,14 @@ def build_book():
          "help": "KDP paperbacks need at least 24 pages — the builder "
                  "refuses a smaller mix and tells you how many more "
                  "puzzles to add."},
+        {"name": "ink", "label": "Interior ink", "type": "select",
+         "options": INK_CHOICES, "default": "black",
+         "help": "How the book will be printed. The cover spine is "
+                 "sized from this choice. Standard color needs at "
+                 "least 72 pages."},
+        {"name": "paper", "label": "Paper", "type": "select",
+         "options": PAPER_CHOICES, "default": "white",
+         "help": "Colour interiors print on white paper only."},
         {"name": "sudoku_count", "label": "Sudoku puzzles (0-100)",
          "type": "number", "default": "10"},
         {"name": "sudoku_difficulty", "label": "Sudoku difficulty",
@@ -764,6 +808,8 @@ def build_book():
                 subtitle=request.form.get("subtitle", ""),
                 author=request.form.get("author", "") or "PLAYFULINK",
                 trim_w=trim_w, trim_h=trim_h,
+                ink=request.form.get("ink", "black"),
+                paper=request.form.get("paper", "white"),
                 sudoku=_book_count(request.form.get("sudoku_count")),
                 crossword=_book_count(request.form.get("crossword_count")),
                 word_search=_book_count(request.form.get("wordsearch_count")),
@@ -793,15 +839,17 @@ def build_book():
             # Verify BOTH files before offering them.
             interior_res = norm(verify.check_interior(
                 interior, trim_w, trim_h, pages=total, bleed=False,
-                ink="black", paper="white"))
+                ink=manifest["ink"], paper=manifest["paper"]))
             cover_res = norm(verify.check_cover(
                 cover_path, trim_w, trim_h, pages=total,
-                ink="black", paper="white",
+                ink=manifest["ink"], paper=manifest["paper"],
                 spine_text=manifest["spine_text_drawn"]))
             results = (
                 [{"level": "PASS",
                   "message": f"Book built: {total} pages "
-                             f"({manifest['trim']} in, black ink, white paper)."}]
+                             f"({manifest['trim']} in, "
+                             f"{rules.INK_LABELS[manifest['ink']]}, "
+                             f"{manifest['paper']} paper)."}]
                 + [{"level": r["level"], "message": "Interior — " + r["message"]}
                    for r in interior_res]
                 + [{"level": r["level"], "message": "Cover — " + r["message"]}

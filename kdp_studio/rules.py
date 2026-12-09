@@ -7,7 +7,16 @@ learned since (noted inline with dates).
 
 IMPORTANT: Amazon's own review is always the final word. Figures marked
 "estimate" must be confirmed on KDP's pricing page before publishing.
+
+v1.8.3 (9 Dec 2026): spine rates, page-count limits and the US
+printing-cost table were corrected against KDP's published figures
+after a review of another assistant's branch found real errors here
+(standard colour was using the premium-colour spine factor, and the
+printing-cost formula was approximate). See
+docs/review-other-assistant-main.md.
 """
+import re
+from decimal import ROUND_HALF_UP, Decimal
 
 # ---------------------------------------------------------------- constants
 BLEED_IN = 0.125          # bleed on top/bottom/outside only — never gutter
@@ -35,16 +44,41 @@ GUTTER_TABLE = [
     ((701, 828), 0.875, 0.25, 0.375),
 ]
 
-# Spine thickness per page (inches). KEY LESSON, 26 Nov 2026: the rate
-# depends on INK, not just paper. 0.002252" is the BLACK-ink/white rate;
-# a Standard-color book uses 0.002347"/page. Using the black rate for a
-# color book makes the cover 0.0105" too narrow at 110 pages.
+# Spine thickness per page (inches), KDP's published factors.
+# CORRECTED v1.8.3: standard colour uses the SAME factor as black ink
+# on white paper (0.002252"); only PREMIUM colour is thicker
+# (0.002347"). Before this fix every standard-colour cover we sized
+# was too wide by 0.000095"/page (0.0105" at 110 pages, growing with
+# page count). Colour interiors print on white paper only — KDP does
+# not offer colour on cream or groundwood.
 SPINE_RATE = {
     ("black", "white"): 0.002252,
     ("black", "cream"): 0.0025,
     ("black", "groundwood"): 0.00235,
-    ("color", "white"): 0.002347,   # standard AND premium color, white paper
+    ("color", "white"): 0.002252,    # standard colour
+    ("premium", "white"): 0.002347,  # premium colour
 }
+
+INK_LABELS = {
+    "black": "black ink",
+    "color": "standard colour",
+    "premium": "premium colour",
+}
+
+
+def normalize_ink(ink):
+    """Canonical ink name: 'black' | 'color' (standard) | 'premium'."""
+    ink = (ink or "black").strip().lower().replace("-", "_")
+    if ink in ("color", "colour", "standard", "standard_color",
+               "standard_colour"):
+        return "color"
+    if ink in ("premium", "premium_color", "premium_colour"):
+        return "premium"
+    if ink in ("black", "bw", "b_w", "black_white"):
+        return "black"
+    raise ValueError(f"unknown ink {ink!r} — use black, color "
+                     "(standard colour) or premium (premium colour)")
+
 
 # Page-count limits (paperback unless noted)
 PAGE_LIMITS = {
@@ -53,6 +87,82 @@ PAGE_LIMITS = {
     "hardcover": (75, 550),
     "color_standard": (72, 600),
 }
+
+# Paperback page ranges by trim class and ink/paper, from KDP's
+# published trim-size table (checked Dec 2026). Keys are
+# (ink, paper); colour is white-paper only.
+_BASELINE_LIMITS = {           # most trims, 5x8 through 8x10
+    ("black", "white"): (24, 828),
+    ("black", "cream"): (24, 776),
+    ("black", "groundwood"): (24, 812),
+    ("color", "white"): (72, 600),
+    ("premium", "white"): (24, 828),
+}
+_TRIM_LIMITS = [
+    # ((trim_w, trim_h), limits) — trims that differ from the baseline
+    ((8.25, 6.0), {("black", "white"): (24, 800),
+                   ("black", "cream"): (24, 750),
+                   ("black", "groundwood"): (24, 784),
+                   ("color", "white"): (72, 600),
+                   ("premium", "white"): (24, 800)}),
+    ((8.25, 8.25), {("black", "white"): (24, 800),
+                    ("black", "cream"): (24, 750),
+                    ("black", "groundwood"): (24, 784),
+                    ("color", "white"): (72, 600),
+                    ("premium", "white"): (24, 800)}),
+    ((8.5, 8.5), {("black", "white"): (24, 590),
+                  ("black", "cream"): (24, 550),
+                  ("black", "groundwood"): (24, 578),
+                  ("color", "white"): (72, 600),
+                  ("premium", "white"): (24, 590)}),
+    ((8.5, 11.0), {("black", "white"): (24, 590),
+                   ("black", "cream"): (24, 550),
+                   ("black", "groundwood"): (24, 578),
+                   ("color", "white"): (72, 600),
+                   ("premium", "white"): (24, 590)}),
+    ((8.27, 11.69), {("black", "white"): (24, 780),   # A4: no std colour
+                     ("black", "cream"): (24, 730),
+                     ("black", "groundwood"): (24, 764),
+                     ("premium", "white"): (24, 590)}),
+]
+
+
+def page_limits(trim_w, trim_h, ink="black", paper="white"):
+    """(min_pages, max_pages) KDP accepts for this paperback, or None
+    when KDP does not offer the combination (colour on cream /
+    groundwood, standard colour on A4)."""
+    ink = normalize_ink(ink)
+    paper = (paper or "white").strip().lower()
+    table = _BASELINE_LIMITS
+    for (tw, th), limits in _TRIM_LIMITS:
+        if abs(trim_w - tw) < 0.02 and abs(trim_h - th) < 0.02:
+            table = limits
+            break
+    return table.get((ink, paper))
+
+
+def page_count_problem(pages, trim_w, trim_h, ink="black", paper="white"):
+    """Plain-language problem with this page count, or None if KDP
+    accepts it. Used by the interior/cover checks and the builder."""
+    ink = normalize_ink(ink)
+    paper = (paper or "white").strip().lower()
+    limits = page_limits(trim_w, trim_h, ink, paper)
+    combo = f"{INK_LABELS[ink]} on {paper} paper"
+    if limits is None:
+        if ink != "black" and paper != "white":
+            return (f"KDP does not offer colour interiors on {paper} "
+                    "paper — colour books print on white paper. "
+                    "Choose white paper or black ink.")
+        return (f"KDP does not offer {combo} at "
+                f"{trim_w:g}x{trim_h:g} in.")
+    lo, hi = limits
+    if pages < lo:
+        return (f"{pages} pages is below KDP's minimum for {combo} at "
+                f"{trim_w:g}x{trim_h:g} in: {lo}-{hi} pages.")
+    if pages > hi:
+        return (f"{pages} pages is above KDP's maximum for {combo} at "
+                f"{trim_w:g}x{trim_h:g} in: {lo}-{hi} pages.")
+    return None
 
 # KDP weekly title limits (from 21 Sep / 5 Oct 2026)
 WEEKLY_CREATE_LIMIT = 2
@@ -64,18 +174,32 @@ ALLOWED_DESC_TAGS = {"br", "p", "b", "em", "i", "u", "h4", "h5", "h6",
 
 # ---------------------------------------------------------------- lookups
 def gutter_for(pages, bleed=False):
-    """Return (gutter_in, outside_min_in) for a page count."""
+    """Return (gutter_in, outside_min_in) for a page count.
+
+    Counts outside the table are clamped to the nearest row instead
+    of raising: the page-limit check reports the real problem, and a
+    margin check on a too-short/too-long book should still run."""
+    pages = max(GUTTER_TABLE[0][0][0], min(pages, GUTTER_TABLE[-1][0][1]))
     for (lo, hi), gutter, out_nb, out_b in GUTTER_TABLE:
         if lo <= pages <= hi:
             return gutter, (out_b if bleed else out_nb)
-    raise ValueError(f"page count {pages} outside KDP paperback range 24-828")
+    raise AssertionError("unreachable: clamped page count")
 
 
 def spine_rate(ink, paper):
-    """Spine thickness per page in inches. ink: 'black'|'color'."""
+    """Spine thickness per page in inches.
+
+    ink: 'black' | 'color' (standard colour) | 'premium'."""
+    ink = normalize_ink(ink)
+    paper = (paper or "white").strip().lower()
     try:
         return SPINE_RATE[(ink, paper)]
     except KeyError:
+        if ink != "black" and paper != "white":
+            raise ValueError(
+                f"KDP does not offer colour interiors on {paper} "
+                "paper — colour books print on white paper. "
+                "Choose white paper or black ink.")
         raise ValueError(f"no spine rate for ink={ink!r} paper={paper!r}")
 
 
@@ -107,24 +231,71 @@ def bleed_page_size_pt(trim_w, trim_h):
 
 
 # ---------------------------------------------------------------- pricing
-# Printing-cost formulas are ESTIMATES from KDP Help via third-party
-# calculators (Tellurin / book-business-kdp-amazon, checked 13-18 Nov 2026).
-# Anchors verified against real royalty math:
-#   B/W 8.5x11 110pp = $2.84  (royalty $3.15 at $9.99)
-#   Standard color 8.5x11 110pp = $5.42 (royalty $3.57 at $14.99)
-def printing_cost_usd(pages, ink="black", trim_w=8.5):
-    """Estimated US printing cost. Returns (cost, note)."""
-    if ink == "color":
-        # Standard color, large trim: $1.00 + $0.0402/page (verified).
-        return 1.00 + 0.0402 * pages, "standard color, large trim (verified)"
-    # Black ink: $0.85 fixed + per-page rate by trim size.
-    rate = 0.012 if trim_w <= 6.14 else 0.018
-    return 0.85 + rate * pages, "estimate — confirm in KDP pricing"
+# US (Amazon.com) paperback printing cost, KDP's published table
+# (Paperback Printing Cost help page; re-verified Dec 2026 against
+# several independent reproductions of the table). A trim is LARGE
+# when wider than 6.12" or taller than 9". Short black-ink and
+# premium-colour books pay a flat fee with no per-page charge.
+# Anchors: black large 110pp = $2.84 flat (royalty $3.15 at $9.99);
+# standard colour large 110pp = $1 + 110x$0.0402 = $5.42
+# (royalty $3.57 at $14.99); black regular 24pp = $2.30 flat.
+def is_large_trim(trim_w, trim_h=None):
+    return trim_w > 6.12 or (trim_h is not None and trim_h > 9.0)
 
 
-def print_royalty_usd(price, pages, ink="black", trim_w=8.5):
+def printing_cost_usd(pages, ink="black", trim_w=8.5, trim_h=None,
+                      paper="white"):
+    """US printing cost from KDP's table. Returns (cost, note).
+
+    ink: 'black' | 'color' (standard) | 'premium'. Cost is rounded
+    to the cent, as KDP rounds it."""
+    ink = normalize_ink(ink)
+    paper = (paper or "white").strip().lower()
+    large = is_large_trim(trim_w, trim_h)
+    size = "large trim" if large else "regular trim"
+    if ink == "black" and paper == "groundwood":
+        if pages <= 112:
+            cost, how = (2.75 if large else 2.23), "flat, 24-112 pages"
+        else:
+            rate = 0.0162 if large else 0.0114
+            cost, how = Decimal(1) + Decimal(str(rate)) * pages, f"$1.00 + ${rate}/page"
+        note = f"black ink, groundwood, {size}: {how}"
+    elif ink == "black":
+        if pages <= 110:
+            cost, how = (2.84 if large else 2.30), "flat, 24-110 pages"
+        else:
+            rate = 0.017 if large else 0.012
+            cost, how = Decimal(1) + Decimal(str(rate)) * pages, f"$1.00 + ${rate}/page"
+        note = f"black ink, {size}: {how}"
+    elif ink == "color":
+        if paper != "white":
+            raise ValueError(
+                f"KDP does not offer colour interiors on {paper} "
+                "paper — colour books print on white paper.")
+        rate = 0.0402 if large else 0.0255
+        cost = Decimal(1) + Decimal(str(rate)) * pages
+        note = f"standard colour, {size}: $1.00 + ${rate}/page (72-600 pages)"
+    else:  # premium colour
+        if paper != "white":
+            raise ValueError(
+                f"KDP does not offer colour interiors on {paper} "
+                "paper — colour books print on white paper.")
+        if pages <= 40:
+            cost, how = (4.20 if large else 3.60), "flat, 24-40 pages"
+        else:
+            rate = 0.08 if large else 0.065
+            cost, how = Decimal(1) + Decimal(str(rate)) * pages, f"$1.00 + ${rate}/page"
+        note = f"premium colour, {size}: {how}"
+    # KDP rounds to the cent, half up (150pp standard colour regular
+    # is $4.825 -> $4.83; Python's round() would give $4.82).
+    return float(Decimal(cost).quantize(
+        Decimal("0.01"), rounding=ROUND_HALF_UP)), note
+
+
+def print_royalty_usd(price, pages, ink="black", trim_w=8.5,
+                      trim_h=None, paper="white"):
     """US print royalty. 60% at $9.99+, 50% at $9.98 and below (10 Jun 2025)."""
-    cost, note = printing_cost_usd(pages, ink, trim_w)
+    cost, note = printing_cost_usd(pages, ink, trim_w, trim_h, paper)
     rate = 0.60 if price >= 9.99 else 0.50
     return round(rate * price - cost, 2), cost, note
 
@@ -170,6 +341,91 @@ def check_metadata(title, subtitle="", description="", keywords=(),
     else:
         out.append(("PASS", f"{len(categories)} categories "
                             f"(max {MAX_CATEGORIES})"))
+    out.extend(_metadata_content_checks(
+        title, subtitle, description, keywords))
+    return out
+
+
+# Content KDP rejects in metadata even when lengths are fine
+# (v1.8.3, adopted from the other assistant's review): testimonial
+# quotes and review requests in the description, prices/promotions,
+# contact details, emoji, and sales-rank claims in title/keywords.
+# Bare "free" / "price" are only a WARN — both can be innocent in a
+# puzzle-book description ("free your mind", "price" as a topic).
+_EMOJI_RE = re.compile(
+    "[\U0001F300-\U0001FAFF\u2600-\u27BF\uFE0F]")
+_EMAIL_RE = re.compile(r"[\w.+-]+@[\w-]+\.[\w.]+")
+_PHONE_RE = re.compile(r"(?:\+?\d[\s().-]?){7,}\d")
+_MONEY_RE = re.compile(
+    r"[$£€]\s?\d|\b\d+(?:\.\d{2})?\s?(?:USD|dollars?|pounds?|euros?)\b",
+    re.IGNORECASE)
+_RANK_RE = re.compile(
+    r"best[\s-]?seller|best[\s-]?selling|#\s?1\s+best|"
+    r"number\s+one\s+best|amazon\s+best", re.IGNORECASE)
+_REVIEW_REQUEST_RE = re.compile(
+    r"leave\s+(?:a|an|your|us\s+a)\s+(?:\w+\s+)?review|"
+    r"please\s+(?:leave|write|post)\s+(?:a\s+)?review|"
+    r"rate\s+(?:this|the)\s+book|review\s+on\s+amazon|"
+    r"honest\s+review\s+(?:please|appreciated|welcome)", re.IGNORECASE)
+_TESTIMONIAL_RE = re.compile(
+    r"readers?\s+(?:say|love|rave)|reviewers?\s+say|praise\s+for|"
+    r"\b5[\s-]?star(?:s|red)?\s+reviews?\b|"
+    r"[\"“][^\"”]{10,}[\"”]\s*(?:—|--|-|–)\s*[A-Z]",
+    re.IGNORECASE)
+_PROMO_RE = re.compile(
+    r"\d+\s?%\s*off|limited[\s-]?time|buy\s+now|order\s+now|"
+    r"on\s+sale|discount(?:ed)?\s+(?:price|offer)|special\s+offer",
+    re.IGNORECASE)
+
+
+def _metadata_content_checks(title, subtitle, description, keywords):
+    out = []
+    title_text = f"{title} {subtitle}".strip()
+    keyword_text = " ".join(keywords)
+    plain_desc = re.sub(r"<[^>]+>", " ", description or "")
+
+    def scan(level, pattern, text, where, what):
+        m = pattern.search(text or "")
+        if m:
+            out.append((level, f"{where} contains {what}: "
+                               f"{m.group(0)!r} — KDP rejects this; "
+                               "remove it"))
+            return True
+        return False
+
+    scan("FAIL", _RANK_RE, title_text, "title/subtitle",
+         "a sales-rank claim")
+    scan("FAIL", _RANK_RE, keyword_text, "keywords",
+         "a sales-rank claim")
+    scan("WARN", _RANK_RE, plain_desc, "description",
+         "a sales-rank claim")
+    scan("FAIL", _EMOJI_RE, title_text, "title/subtitle", "an emoji")
+    scan("FAIL", _EMOJI_RE, plain_desc, "description", "an emoji")
+    scan("FAIL", _EMOJI_RE, keyword_text, "keywords", "an emoji")
+    scan("FAIL", _MONEY_RE, title_text, "title/subtitle", "a price")
+    scan("FAIL", _MONEY_RE, plain_desc, "description", "a price")
+    scan("FAIL", _PROMO_RE, title_text, "title/subtitle",
+         "promotional wording")
+    scan("FAIL", _PROMO_RE, plain_desc, "description",
+         "promotional wording")
+    scan("FAIL", _REVIEW_REQUEST_RE, plain_desc, "description",
+         "a request for reviews")
+    scan("FAIL", _TESTIMONIAL_RE, plain_desc, "description",
+         "a testimonial/review quote")
+    scan("FAIL", _EMAIL_RE, plain_desc, "description",
+         "an email address")
+    scan("FAIL", _PHONE_RE, plain_desc, "description",
+         "a phone number")
+    for word in ("free", "price"):
+        if re.search(rf"\b{word}\b", plain_desc, re.IGNORECASE):
+            out.append(("WARN", f"description uses the word {word!r} — "
+                                "fine if it is part of the content, but "
+                                "KDP rejects pricing/promotion wording; "
+                                "double-check the sentence"))
+    if not any(level == "FAIL" for level, _ in out):
+        out.append(("PASS", "metadata content: no rank claims, prices, "
+                            "promotions, review requests, testimonials, "
+                            "contact details or emoji found"))
     return out
 
 
