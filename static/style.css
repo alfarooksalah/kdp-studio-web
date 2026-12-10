@@ -51,6 +51,7 @@ li.warn .badge { background: #fff3cd; color: var(--amber); }
 li.fail .badge { background: #fdecea; color: var(--red); }
 .file { color: var(--muted); }
 .note { color: var(--muted); font-size: 14px; margin-top: 20px; }
+.asked { color: var(--muted); font-size: 14px; margin: 2px 0 18px; }
 footer { border-top: 1px solid var(--line); padding: 18px 0 26px; color: var(--muted); font-size: 13.5px; }
 @media (max-width: 600px) { h1 { font-size: 23px; } .brand { font-size: 22px; } }
 

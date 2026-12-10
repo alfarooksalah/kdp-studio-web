@@ -8,6 +8,7 @@
   {{ t(verdict) }}
   {% if fails is defined %}· {{ fails }} {{ t("FAIL") }} · {{ warns }} {{ t("WARN") }}{% endif %}
 </div>
+{% if info %}<p class="asked">{{ info }}</p>{% endif %}
 {% if download_url %}
 <p><a class="download" href="{{ download_url }}">{{ download_label }}</a></p>
 {% endif %}

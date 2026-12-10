@@ -18,6 +18,8 @@ docs/review-other-assistant-main.md.
 import re
 from decimal import ROUND_CEILING, ROUND_HALF_UP, Decimal
 
+from . import i18n
+
 # ---------------------------------------------------------------- constants
 BLEED_IN = 0.125          # bleed on top/bottom/outside only — never gutter
 SAFE_ZONE_IN = 0.25       # keep non-bleed content this far from every edge
@@ -323,6 +325,78 @@ def minimum_list_price(pages, ink="black", trim_w=8.5, trim_h=None,
     return max(high, ROYALTY_RATE_HIGH_FROM)
 
 
+def page_count_problem_detail(pages, trim_w, trim_h, ink="black",
+                              paper="white"):
+    """page_count_problem() as a translatable (template, params) message.
+
+    Same branches and same English wording, kept as a template so a page
+    can show the reason in the reader's language (i18n.t_detail)."""
+    ink = normalize_ink(ink)
+    paper = (paper or "white").strip().lower()
+    limits = page_limits(trim_w, trim_h, ink, paper)
+    trim = f"{trim_w:g}x{trim_h:g}"
+    ink_paper = {"ink": INK_LABELS[ink], "paper": f"{paper} paper"}
+    if limits is None:
+        if ink != "black" and paper != "white":
+            return ("KDP does not offer colour interiors on {paper} \u2014 "
+                    "colour books print on white paper. Choose white paper "
+                    "or black ink.", {"paper": f"{paper} paper"})
+        return ("KDP does not offer {ink} on {paper} at {trim} in.",
+                {**ink_paper, "trim": trim})
+    lo, hi = limits
+    params = {**ink_paper, "trim": trim, "pages": pages,
+              "lo": lo, "hi": hi}
+    if pages < lo:
+        return ("{pages} pages is below KDP's minimum for {ink} on {paper} "
+                "at {trim} in: {lo}-{hi} pages.", params)
+    if pages > hi:
+        return ("{pages} pages is above KDP's maximum for {ink} on {paper} "
+                "at {trim} in: {lo}-{hi} pages.", params)
+    return None
+
+
+def pricing_problem_detail(price, pages, ink="black", trim_w=8.5,
+                           trim_h=None, paper="white"):
+    """pricing_problem() as a translatable (template, params) message.
+
+    The templates are the English source strings, which are also the keys
+    of the Arabic table in kdp_studio/i18n.py, so the royalty page can show
+    the whole refusal in the UI language.
+    """
+    # The printability check needs both trim dimensions; callers that only
+    # know the width still get the price checks below.
+    if trim_h is not None:
+        unprintable = page_count_problem_detail(pages, trim_w, trim_h,
+                                                ink, paper)
+        if unprintable:
+            return ("KDP cannot print this book, so there is no royalty to "
+                    "estimate: {reason}", {"reason": unprintable})
+    if price is None or price <= 0:
+        return ("Enter a list price above $0.00.", {})
+    if price > PRICE_MAX_USD:
+        return ("${price} is above KDP's maximum list price of ${max} "
+                "for Amazon.com.",
+                {"price": f"{price:.2f}", "max": f"{PRICE_MAX_USD:.2f}"})
+    floor = minimum_list_price(pages, ink, trim_w, trim_h, paper)
+    if price < floor - 1e-9:
+        cost, _note = printing_cost_usd(pages, ink, trim_w, trim_h, paper)
+        rate = royalty_rate_for(price)
+        loss = -round(rate * price - cost, 2)
+        at_floor = round(royalty_rate_for(floor) * floor - cost, 2)
+        return ("${price} is below the lowest price KDP allows for this "
+                "book. Printing it costs ${cost} a copy, so at ${price} "
+                "you would lose ${loss} on every sale. KDP sets a minimum "
+                "list price that covers the printing cost: ${floor} or "
+                "more ({rate_pct}% of ${floor} is ${floor_royalty}, less "
+                "${cost} to print, leaves ${at_floor}).",
+                {"price": f"{price:.2f}", "cost": f"{cost:.2f}",
+                 "loss": f"{loss:.2f}", "floor": f"{floor:.2f}",
+                 "rate_pct": int(round(royalty_rate_for(floor) * 100)),
+                 "floor_royalty": f"{round(royalty_rate_for(floor) * floor, 2):.2f}",
+                 "at_floor": f"{at_floor:.2f}"})
+    return None
+
+
 def pricing_problem(price, pages, ink="black", trim_w=8.5, trim_h=None,
                     paper="white"):
     """Plain-language reason this book cannot be sold at this price, or None.
@@ -331,33 +405,8 @@ def pricing_problem(price, pages, ink="black", trim_w=8.5, trim_h=None,
     collect: a page count KDP will not print, a list price above KDP's
     maximum, and a list price below the minimum that covers printing.
     """
-    # The printability check needs both trim dimensions; callers that only
-    # know the width still get the price checks below.
-    unprintable = (page_count_problem(pages, trim_w, trim_h, ink, paper)
-                   if trim_h is not None else None)
-    if unprintable:
-        return ("KDP cannot print this book, so there is no royalty to "
-                f"estimate: {unprintable}")
-    if price is None or price <= 0:
-        return "Enter a list price above $0.00."
-    if price > PRICE_MAX_USD:
-        return (f"${price:.2f} is above KDP's maximum list price of "
-                f"${PRICE_MAX_USD:.2f} for Amazon.com.")
-    floor = minimum_list_price(pages, ink, trim_w, trim_h, paper)
-    if price < floor - 1e-9:
-        cost, _note = printing_cost_usd(pages, ink, trim_w, trim_h, paper)
-        rate = royalty_rate_for(price)
-        loss = -round(rate * price - cost, 2)
-        at_floor = round(royalty_rate_for(floor) * floor - cost, 2)
-        return (f"${price:.2f} is below the lowest price KDP allows for this "
-                f"book. Printing it costs ${cost:.2f} a copy, so at "
-                f"${price:.2f} you would lose ${loss:.2f} on every sale. "
-                "KDP sets a minimum list price that covers the printing "
-                f"cost: ${floor:.2f} or more "
-                f"({int(round(royalty_rate_for(floor) * 100))}% of "
-                f"${floor:.2f} is ${round(royalty_rate_for(floor) * floor, 2):.2f}, "
-                f"less ${cost:.2f} to print, leaves ${at_floor:.2f}).")
-    return None
+    return i18n.t_detail(
+        pricing_problem_detail(price, pages, ink, trim_w, trim_h, paper))
 
 
 def print_royalty_usd(price, pages, ink="black", trim_w=8.5,
