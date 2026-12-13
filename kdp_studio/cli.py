@@ -57,9 +57,13 @@ def cmd_cover_calc(args):
 
 def cmd_royalty(args):
     trim_w, trim_h = _parse_trim(args.trim)
-    roy, cost, note = rules.print_royalty_usd(
-        args.price, args.pages, ink=args.ink, trim_w=trim_w,
-        trim_h=trim_h, paper=args.paper)
+    try:
+        roy, cost, note = rules.print_royalty_usd(
+            args.price, args.pages, ink=args.ink, trim_w=trim_w,
+            trim_h=trim_h, paper=args.paper)
+    except ValueError as exc:
+        print(f"Cannot price this book: {exc}")
+        return 2
     print(f"Price: ${args.price:.2f}   Printing: ${cost:.2f} ({note})")
     print(f"Royalty: ${roy:.2f} per copy")
     if args.ink in ("color", "premium") and args.price < 14.99:

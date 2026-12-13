@@ -1094,6 +1094,54 @@ STRINGS = {
         {"ar": "\u0627\u0644\u062f\u0627\u062e\u0644\u064a \u0627\u0644\u0645\u0644\u0648\u0646 \u064a\u064f\u0637\u0628\u0639 \u0639\u0644\u0649 \u0648\u0631\u0642 \u0623\u0628\u064a\u0636 \u0641\u0642\u0637."},
     '<b>Wrong spine:</b> premium colour uses 0.002347″/page, standard colour and black ink 0.002252″ — a wrong spine makes the cover the wrong size.':
         {"ar": "<b>\u0643\u0639\u0628 \u062e\u0627\u0637\u0626:</b> \u0627\u0644\u0644\u0648\u0646 \u0627\u0644\u0641\u0627\u062e\u0631 \u064a\u0633\u062a\u062e\u062f\u0645 0.002347 \u0628\u0648\u0635\u0629/\u0635\u0641\u062d\u0629\u060c \u0648\u0627\u0644\u0644\u0648\u0646 \u0627\u0644\u0639\u0627\u062f\u064a \u0648\u0627\u0644\u062d\u0628\u0631 \u0627\u0644\u0623\u0633\u0648\u062f 0.002252 \u0628\u0648\u0635\u0629 \u2014 \u0627\u0644\u0643\u0639\u0628 \u0627\u0644\u062e\u0627\u0637\u0626 \u064a\u062c\u0639\u0644 \u0645\u0642\u0627\u0633 \u0627\u0644\u063a\u0644\u0627\u0641 \u062e\u0627\u0637\u0626\u064b\u0627."},
+    # ---- royalty refusal messages (rules.pricing_problem) ----
+    # The engine hands the page a (template, params) detail, so the whole
+    # refusal, reason included, can be rendered in the UI language.
+    "KDP cannot print this book, so there is no royalty to "
+    "estimate: {reason}":
+        {"ar": "\u0644\u0627 \u064a\u0633\u062a\u0637\u064a\u0639 KDP \u0637\u0628\u0627\u0639\u0629 \u0647\u0630\u0627 \u0627\u0644\u0643\u062a\u0627\u0628\u060c \u0644\u0630\u0627 \u0644\u0627 \u062a\u0648\u062c\u062f \u0623\u0631\u0628\u0627\u062d \u064a\u0645\u0643\u0646 \u062d\u0633\u0627\u0628\u0647\u0627: {reason}"},
+    "KDP does not offer colour interiors on {paper} \u2014 "
+    "colour books print on white paper. Choose white paper "
+    "or black ink.":
+        {"ar": "\u0644\u0627 \u064a\u0648\u0641\u0651\u0631 KDP \u0637\u0628\u0627\u0639\u0629 \u062f\u0627\u062e\u0644\u064a\u0629 \u0645\u0644\u0648\u0651\u0646\u0629 \u0639\u0644\u0649 {paper} \u2014 \u0627\u0644\u0643\u062a\u0628 \u0627\u0644\u0645\u0644\u0648\u0651\u0646\u0629 \u062a\u064f\u0637\u0628\u0639 \u0639\u0644\u0649 \u0648\u0631\u0642 \u0623\u0628\u064a\u0636 \u0641\u0642\u0637. \u0627\u062e\u062a\u0631 \u0648\u0631\u0642\u0627\u064b \u0623\u0628\u064a\u0636 \u0623\u0648 \u062d\u0628\u0631\u0627\u064b \u0623\u0633\u0648\u062f."},
+    "KDP does not offer {ink} on {paper} at {trim} in.":
+        {"ar": "\u0644\u0627 \u064a\u0648\u0641\u0651\u0631 KDP {ink} \u0639\u0644\u0649 {paper} \u0628\u0645\u0642\u0627\u0633 {trim} \u0628\u0648\u0635\u0629."},
+    "{pages} pages is below KDP's minimum for {ink} on "
+    "{paper} at {trim} in: {lo}-{hi} pages.":
+        {"ar": "{pages} \u0635\u0641\u062d\u0629 \u0623\u0642\u0644 \u0645\u0646 \u0627\u0644\u062d\u062f \u0627\u0644\u0623\u062f\u0646\u0649 \u0627\u0644\u0630\u064a \u064a\u0642\u0628\u0644\u0647 KDP: {ink} \u0639\u0644\u0649 {paper}\u060c \u0645\u0642\u0627\u0633 {trim} \u0628\u0648\u0635\u0629\u060c {lo}-{hi} \u0635\u0641\u062d\u0629."},
+    "{pages} pages is above KDP's maximum for {ink} on "
+    "{paper} at {trim} in: {lo}-{hi} pages.":
+        {"ar": "{pages} \u0635\u0641\u062d\u0629 \u062a\u062a\u062c\u0627\u0648\u0632 \u0627\u0644\u062d\u062f \u0627\u0644\u0623\u0642\u0635\u0649 \u0627\u0644\u0630\u064a \u064a\u0642\u0628\u0644\u0647 KDP: {ink} \u0639\u0644\u0649 {paper}\u060c \u0645\u0642\u0627\u0633 {trim} \u0628\u0648\u0635\u0629\u060c {lo}-{hi} \u0635\u0641\u062d\u0629."},
+    "Enter a list price above $0.00.":
+        {"ar": "\u0623\u062f\u062e\u0644 \u0633\u0639\u0631 \u0639\u0631\u0636 \u0623\u0639\u0644\u0649 \u0645\u0646 0.00 \u062f\u0648\u0644\u0627\u0631."},
+    "${price} is above KDP's maximum list price of ${max} "
+    "for Amazon.com.":
+        {"ar": "{price} \u062f\u0648\u0644\u0627\u0631 \u0623\u0639\u0644\u0649 \u0645\u0646 \u0627\u0644\u062d\u062f \u0627\u0644\u0623\u0642\u0635\u0649 \u0644\u0633\u0639\u0631 \u0627\u0644\u0639\u0631\u0636 \u0644\u062f\u0649 KDP \u0639\u0644\u0649 Amazon.com \u0648\u0647\u0648 {max} \u062f\u0648\u0644\u0627\u0631."},
+    "${price} is below the lowest price KDP allows for this "
+    "book. Printing it costs ${cost} a copy, so at ${price} "
+    "you would lose ${loss} on every sale. KDP sets a "
+    "minimum list price that covers the printing cost: "
+    "${floor} or more ({rate_pct}% of ${floor} is "
+    "${floor_royalty}, less ${cost} to print, leaves "
+    "${at_floor}).":
+        {"ar": "{price} \u062f\u0648\u0644\u0627\u0631 \u0623\u0642\u0644 \u0645\u0646 \u0623\u062f\u0646\u0649 \u0633\u0639\u0631 \u064a\u0633\u0645\u062d \u0628\u0647 KDP \u0644\u0647\u0630\u0627 \u0627\u0644\u0643\u062a\u0627\u0628. \u062a\u0643\u0644\u0641\u0629 \u0637\u0628\u0627\u0639\u0629 \u0627\u0644\u0646\u0633\u062e\u0629 {cost} \u062f\u0648\u0644\u0627\u0631\u060c \u0644\u0630\u0627 \u0633\u062a\u062e\u0633\u0631 {loss} \u062f\u0648\u0644\u0627\u0631 \u0641\u064a \u0643\u0644 \u0646\u0633\u062e\u0629 \u0628\u0633\u0639\u0631 {price} \u062f\u0648\u0644\u0627\u0631. \u064a\u0636\u0639 KDP \u062d\u062f\u0627\u064b \u0623\u062f\u0646\u0649 \u0644\u0633\u0639\u0631 \u0627\u0644\u0639\u0631\u0636 \u064a\u063a\u0637\u064a \u062a\u0643\u0644\u0641\u0629 \u0627\u0644\u0637\u0628\u0627\u0639\u0629: {floor} \u062f\u0648\u0644\u0627\u0631 \u0623\u0648 \u0623\u0643\u062b\u0631 ({rate_pct}% \u0645\u0646 {floor} \u062f\u0648\u0644\u0627\u0631 \u062a\u0633\u0627\u0648\u064a {floor_royalty} \u062f\u0648\u0644\u0627\u0631\u060c \u0646\u0627\u0642\u0635 {cost} \u062f\u0648\u0644\u0627\u0631 \u0644\u0644\u0637\u0628\u0627\u0639\u0629\u060c \u064a\u062a\u0628\u0642\u0649 {at_floor} \u062f\u0648\u0644\u0627\u0631)."},
+    "Asked: ${price} list price, {pages} pages, {ink} on "
+    "{paper}, {trim} in":
+        {"ar": "\u0627\u0644\u0645\u0637\u0644\u0648\u0628: \u0633\u0639\u0631 \u0639\u0631\u0636 {price} \u062f\u0648\u0644\u0627\u0631\u060c {pages} \u0635\u0641\u062d\u0629\u060c {ink} \u0639\u0644\u0649 {paper}\u060c \u0645\u0642\u0627\u0633 {trim} \u0628\u0648\u0635\u0629"},
+    "CANNOT PRICE":
+        {"ar": "\u0644\u0627 \u064a\u0645\u0643\u0646 \u0627\u0644\u062a\u0633\u0639\u064a\u0631"},
+    "black ink":
+        {"ar": "\u062d\u0628\u0631 \u0623\u0633\u0648\u062f"},
+    "standard colour":
+        {"ar": "\u0623\u0644\u0648\u0627\u0646 \u0642\u064a\u0627\u0633\u064a\u0629"},
+    "premium colour":
+        {"ar": "\u0623\u0644\u0648\u0627\u0646 \u0641\u0627\u062e\u0631\u0629"},
+    "white paper":
+        {"ar": "\u0648\u0631\u0642 \u0623\u0628\u064a\u0636"},
+    "cream paper":
+        {"ar": "\u0648\u0631\u0642 \u0643\u0631\u064a\u0645\u064a"},
+    "groundwood paper":
+        {"ar": "\u0648\u0631\u0642 \u062c\u0631\u0627\u0648\u0646\u062f \u0648\u0648\u062f"},
 }
 
 
@@ -1114,6 +1162,30 @@ def t(text, lang="en"):
 def tf(text, lang="en", **kwargs):
     """t() + str.format() for strings with {placeholders}."""
     return t(text, lang).format(**kwargs)
+
+
+def t_detail(detail, lang="en"):
+    """Render a message the engine returns as (template, params).
+
+    The template is the English source string, so it is a key in the
+    table above; params fill its placeholders. A param that is itself a
+    (template, params) pair is rendered the same way first, and a text
+    param that is itself a table key (an ink or paper name) is
+    translated too. None in, None out, so a caller can test for "no
+    problem" directly.
+    """
+    if detail is None:
+        return None
+    template, params = detail
+    filled = {}
+    for k, v in params.items():
+        if isinstance(v, tuple):
+            filled[k] = t_detail(v, lang)
+        elif isinstance(v, str):
+            filled[k] = t(v, lang)
+        else:
+            filled[k] = v
+    return tf(template, lang, **filled)
 
 
 def translated_list(keys, lang="en"):

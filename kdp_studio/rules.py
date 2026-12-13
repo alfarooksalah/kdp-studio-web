@@ -16,7 +16,9 @@ printing-cost formula was approximate). See
 docs/review-other-assistant-main.md.
 """
 import re
-from decimal import ROUND_HALF_UP, Decimal
+from decimal import ROUND_CEILING, ROUND_HALF_UP, Decimal
+
+from . import i18n
 
 # ---------------------------------------------------------------- constants
 BLEED_IN = 0.125          # bleed on top/bottom/outside only — never gutter
@@ -292,11 +294,133 @@ def printing_cost_usd(pages, ink="black", trim_w=8.5, trim_h=None,
         Decimal("0.01"), rounding=ROUND_HALF_UP)), note
 
 
+# KDP sets a minimum list price "to ensure the royalties you earn are always
+# enough to cover the cost to print your book", and caps the list price at
+# 250 USD on Amazon.com (Paperback Royalty help page, G201834330). The rate
+# is 50% at or below $9.98 and 60% at or above $9.99.
+PRICE_MAX_USD = 250.00
+ROYALTY_RATE_LOW = 0.50
+ROYALTY_RATE_HIGH = 0.60
+ROYALTY_RATE_HIGH_FROM = 9.99
+
+
+def royalty_rate_for(price):
+    """The royalty rate KDP pays on this list price (Amazon.com)."""
+    return (ROYALTY_RATE_HIGH if price >= ROYALTY_RATE_HIGH_FROM
+            else ROYALTY_RATE_LOW)
+
+
+def minimum_list_price(pages, ink="black", trim_w=8.5, trim_h=None,
+                       paper="white"):
+    """Lowest list price KDP allows: the one where the royalty covers
+    printing, in whichever rate band that price falls into."""
+    cost, _note = printing_cost_usd(pages, ink, trim_w, trim_h, paper)
+    cents = Decimal(str(cost))
+    low = float((cents / Decimal(str(ROYALTY_RATE_LOW))).quantize(
+        Decimal("0.01"), rounding=ROUND_CEILING))
+    if low <= ROYALTY_RATE_HIGH_FROM - 0.01:
+        return low
+    high = float((cents / Decimal(str(ROYALTY_RATE_HIGH))).quantize(
+        Decimal("0.01"), rounding=ROUND_CEILING))
+    return max(high, ROYALTY_RATE_HIGH_FROM)
+
+
+def page_count_problem_detail(pages, trim_w, trim_h, ink="black",
+                              paper="white"):
+    """page_count_problem() as a translatable (template, params) message.
+
+    Same branches and same English wording, kept as a template so a page
+    can show the reason in the reader's language (i18n.t_detail)."""
+    ink = normalize_ink(ink)
+    paper = (paper or "white").strip().lower()
+    limits = page_limits(trim_w, trim_h, ink, paper)
+    trim = f"{trim_w:g}x{trim_h:g}"
+    ink_paper = {"ink": INK_LABELS[ink], "paper": f"{paper} paper"}
+    if limits is None:
+        if ink != "black" and paper != "white":
+            return ("KDP does not offer colour interiors on {paper} \u2014 "
+                    "colour books print on white paper. Choose white paper "
+                    "or black ink.", {"paper": f"{paper} paper"})
+        return ("KDP does not offer {ink} on {paper} at {trim} in.",
+                {**ink_paper, "trim": trim})
+    lo, hi = limits
+    params = {**ink_paper, "trim": trim, "pages": pages,
+              "lo": lo, "hi": hi}
+    if pages < lo:
+        return ("{pages} pages is below KDP's minimum for {ink} on {paper} "
+                "at {trim} in: {lo}-{hi} pages.", params)
+    if pages > hi:
+        return ("{pages} pages is above KDP's maximum for {ink} on {paper} "
+                "at {trim} in: {lo}-{hi} pages.", params)
+    return None
+
+
+def pricing_problem_detail(price, pages, ink="black", trim_w=8.5,
+                           trim_h=None, paper="white"):
+    """pricing_problem() as a translatable (template, params) message.
+
+    The templates are the English source strings, which are also the keys
+    of the Arabic table in kdp_studio/i18n.py, so the royalty page can show
+    the whole refusal in the UI language.
+    """
+    # The printability check needs both trim dimensions; callers that only
+    # know the width still get the price checks below.
+    if trim_h is not None:
+        unprintable = page_count_problem_detail(pages, trim_w, trim_h,
+                                                ink, paper)
+        if unprintable:
+            return ("KDP cannot print this book, so there is no royalty to "
+                    "estimate: {reason}", {"reason": unprintable})
+    if price is None or price <= 0:
+        return ("Enter a list price above $0.00.", {})
+    if price > PRICE_MAX_USD:
+        return ("${price} is above KDP's maximum list price of ${max} "
+                "for Amazon.com.",
+                {"price": f"{price:.2f}", "max": f"{PRICE_MAX_USD:.2f}"})
+    floor = minimum_list_price(pages, ink, trim_w, trim_h, paper)
+    if price < floor - 1e-9:
+        cost, _note = printing_cost_usd(pages, ink, trim_w, trim_h, paper)
+        rate = royalty_rate_for(price)
+        loss = -round(rate * price - cost, 2)
+        at_floor = round(royalty_rate_for(floor) * floor - cost, 2)
+        return ("${price} is below the lowest price KDP allows for this "
+                "book. Printing it costs ${cost} a copy, so at ${price} "
+                "you would lose ${loss} on every sale. KDP sets a minimum "
+                "list price that covers the printing cost: ${floor} or "
+                "more ({rate_pct}% of ${floor} is ${floor_royalty}, less "
+                "${cost} to print, leaves ${at_floor}).",
+                {"price": f"{price:.2f}", "cost": f"{cost:.2f}",
+                 "loss": f"{loss:.2f}", "floor": f"{floor:.2f}",
+                 "rate_pct": int(round(royalty_rate_for(floor) * 100)),
+                 "floor_royalty": f"{round(royalty_rate_for(floor) * floor, 2):.2f}",
+                 "at_floor": f"{at_floor:.2f}"})
+    return None
+
+
+def pricing_problem(price, pages, ink="black", trim_w=8.5, trim_h=None,
+                    paper="white"):
+    """Plain-language reason this book cannot be sold at this price, or None.
+
+    The three ways a royalty estimate becomes a number the author can never
+    collect: a page count KDP will not print, a list price above KDP's
+    maximum, and a list price below the minimum that covers printing.
+    """
+    return i18n.t_detail(
+        pricing_problem_detail(price, pages, ink, trim_w, trim_h, paper))
+
+
 def print_royalty_usd(price, pages, ink="black", trim_w=8.5,
                       trim_h=None, paper="white"):
-    """US print royalty. 60% at $9.99+, 50% at $9.98 and below (10 Jun 2025)."""
+    """US print royalty. 60% at $9.99+, 50% at $9.98 and below (10 Jun 2025).
+
+    Raises ValueError with the reason when KDP would not print the book or
+    would not allow the price, so no surface can print a royalty the author
+    could never collect."""
+    problem = pricing_problem(price, pages, ink, trim_w, trim_h, paper)
+    if problem:
+        raise ValueError(problem)
     cost, note = printing_cost_usd(pages, ink, trim_w, trim_h, paper)
-    rate = 0.60 if price >= 9.99 else 0.50
+    rate = royalty_rate_for(price)
     return round(rate * price - cost, 2), cost, note
 
 

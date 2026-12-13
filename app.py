@@ -326,6 +326,28 @@ def royalty():
             ink = request.form.get("ink", "black")
             paper = request.form.get("paper", "white")
             trim_w, trim_h = parse_trim(request.form.get("trim", "8.5x11"))
+            problem = rules.pricing_problem_detail(
+                price, pages, ink=ink, trim_w=trim_w, trim_h=trim_h,
+                paper=paper)
+            if problem:
+                # Refuse rather than print a royalty the author can never
+                # collect. The reason comes from the engine as a template so
+                # it reads in the UI language; what was asked for is a plain
+                # info line, not a PASS badge.
+                lang = getattr(g, "lang", "en")
+                asked = i18n_mod.tf(
+                    "Asked: ${price} list price, {pages} pages, "
+                    "{ink} on {paper}, {trim} in", lang,
+                    price=f"{price:.2f}", pages=pages,
+                    ink=i18n_mod.t(rules.INK_LABELS[rules.normalize_ink(ink)],
+                                   lang),
+                    paper=i18n_mod.t(f"{paper} paper", lang),
+                    trim=f"{trim_w:g} x {trim_h:g}")
+                return render_template(
+                    "report.html", title="Printing cost & royalty",
+                    results=[{"level": "FAIL",
+                              "message": i18n_mod.t_detail(problem, lang)}],
+                    info=asked, fails=1, warns=0, verdict="CANNOT PRICE")
             roy, cost, note = rules.print_royalty_usd(
                 price, pages, ink=ink, trim_w=trim_w, trim_h=trim_h,
                 paper=paper)
@@ -334,13 +356,10 @@ def royalty():
                 ("Printing cost", f"${cost:.2f} ({note})"),
                 ("Royalty per copy", f"${roy:.2f}"),
                 ("Royalty rate", "60%" if price >= 9.99 else "50% (US print, from 10 Jun 2025)"),
+                ("Minimum list price", f"${rules.minimum_list_price(pages, ink, trim_w, trim_h, paper):.2f}"),
             ]
             if ink in ("color", "premium") and price < 14.99:
                 rows.append(("Warning", "A color book priced under $14.99 earns very little."))
-            problem = rules.page_count_problem(pages, trim_w, trim_h,
-                                               ink, paper)
-            if problem:
-                rows.append(("Warning", problem))
             return render_template("report.html", title="Printing cost & royalty",
                                    results=[{"level": "PASS", "message": f"{k}: {v}"}
                                             for k, v in rows],
